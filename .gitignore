@@ -1,0 +1,12 @@
+node_modules/
+dist/
+target/
+*.key
+data/recordings/*.jsonl
+.DS_Store
+bridge/native/build/
+data/*.json
+data/modes/
+tools/iphone-key/.venv/
+tools/iphone-key/out/
+*.tsbuildinfo

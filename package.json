@@ -1,0 +1,16 @@
+{
+  "name": "oura-unlock",
+  "private": true,
+  "workspaces": [
+    "bridge",
+    "web"
+  ],
+  "scripts": {
+    "bridge": "npm run dev -w bridge",
+    "web": "npm run dev -w web",
+    "build:ring": "cargo build --release --manifest-path ring-stream/Cargo.toml"
+  },
+  "overrides": {
+    "rollup": "4.68.4"
+  }
+}

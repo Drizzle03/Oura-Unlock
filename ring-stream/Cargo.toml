@@ -1,0 +1,17 @@
+[package]
+name = "ring-stream"
+version = "0.1.0"
+edition = "2021"
+description = "Streams every live accelerometer sample from the ring as JSON lines on stdout"
+
+# open_oura is expected next to this repo at ~/open_oura (see README).
+[dependencies]
+oura-link = { path = "../../../open_oura/crates/oura-link" }
+oura-protocol = { path = "../../../open_oura/crates/oura-protocol" }
+tokio = { version = "1", features = ["full"] }
+anyhow = "1"
+hex = "0.4"
+
+[profile.release]
+lto = true
+strip = true
