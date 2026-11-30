@@ -37,9 +37,22 @@ export type OutgoingMessage = ClientMessage | LabMessage;
 
 export type AiMessage = Extract<ServerMessage, { type: 'ai.reply' | 'ai.status' | 'ai.error' | 'ai.progress' | 'ai.estimate' }>;
 
-// The bridge runs on the same Mac; using the page's host lets a phone on the
-// same Wi-Fi reach it too. VITE_BRIDGE_URL overrides it (e.g. a test bridge).
-const URL = import.meta.env.VITE_BRIDGE_URL || `ws://${location.hostname}:8787`;
+// The bridge runs on the viewer's own Mac. Served from that Mac or the local
+// network, use the page's host so a phone on the same Wi-Fi reaches it too. On a
+// public deployment (e.g. Vercel) only ever try the viewer's own machine, so no
+// other address is baked into or guessed by the build. VITE_BRIDGE_URL overrides
+// both (e.g. a test bridge) — never set it for a public build.
+const isLocalHost = (h: string) =>
+  h === 'localhost' ||
+  h === '127.0.0.1' ||
+  h === '[::1]' ||
+  h.endsWith('.local') ||
+  /^(10|127)\.\d+\.\d+\.\d+$/.test(h) ||
+  /^192\.168\.\d+\.\d+$/.test(h) ||
+  /^172\.(1[6-9]|2\d|3[01])\.\d+\.\d+$/.test(h) ||
+  /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+$/.test(h);
+const bridgeHost = isLocalHost(location.hostname) ? location.hostname : 'localhost';
+const URL = import.meta.env.VITE_BRIDGE_URL || `ws://${bridgeHost}:8787`;
 
 /** http(s) origin of the bridge's HTTP server (same host:port as the WebSocket). */
 export const BRIDGE_ORIGIN = (() => {
@@ -47,7 +60,7 @@ export const BRIDGE_ORIGIN = (() => {
     const u = new globalThis.URL(URL);
     return `${u.protocol === 'wss:' ? 'https:' : 'http:'}//${u.host}`;
   } catch {
-    return `http://${location.hostname}:8787`;
+    return `http://${bridgeHost}:8787`;
   }
 })();
 

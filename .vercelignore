@@ -1,0 +1,11 @@
+# Only the web app is deployed. Keep local/runtime data, keys and native builds out of the upload.
+data/
+tools/
+ring-stream/
+bridge/native/build/
+bridge/src/
+**/*.key
+**/*.log
+.env*
+.claude/
+web/dist/
