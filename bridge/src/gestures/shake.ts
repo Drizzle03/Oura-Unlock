@@ -31,7 +31,7 @@ export class ShakeDetector implements Detector {
   private opts: ShakeOptions;
 
   constructor(opts: Partial<ShakeOptions> = {}) {
-    this.opts = { swingG: 0.5, flips: 3, windowMs: 800, rearmMs: 400, ...opts };
+    this.opts = { swingG: 0.35, flips: 3, windowMs: 900, rearmMs: 400, ...opts };
   }
 
   update(s: Sample): GestureEvent | null {

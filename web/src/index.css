@@ -1,0 +1,377 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * Dark-only tokens from the Figma file "Oura Unlock v2" (mobile 402 + PC 1440).
+ * Design names are kept in comments (color/text/primary …) so screens can be
+ * checked against Figma. shadcn names map onto them for the ui/ primitives.
+ */
+:root {
+  --radius: 1.25rem;
+
+  /* bg */
+  --background: #000000; /* bg/base */
+  --surface: rgb(255 255 255 / 0.05); /* bg/surface */
+  --surface-raised: rgb(255 255 255 / 0.08); /* bg/surface-raised */
+  --brand-subtle: #142220; /* bg/brand-subtle */
+  --sheet: #151918; /* bg/sheet */
+  --glass: rgb(9 11 12 / 0.2); /* bg/glass (tab bar, composer) */
+  --hero-top: #233632; /* top gradient */
+
+  /* text */
+  --foreground: #ffffff; /* text/primary */
+  --sub: #a4aba9; /* text/secondary */
+  --tertiary: #7e8684; /* text/tertiary */
+  --faint: #5e6664; /* text/disabled */
+  --mint: #8fe3c4; /* text/accent */
+  --teal: #94bbb6; /* text/brand */
+  --danger: #e25555; /* text/danger */
+
+  /* action */
+  --primary: #567b73; /* action/primary */
+  --primary-foreground: #ffffff;
+  --secondary: #2a302f; /* action/secondary */
+  --secondary-foreground: #ffffff;
+  --brand-tint: #233632; /* action/brand-subtle (user bubble, selected chip) */
+
+  /* border / icon */
+  --line: #3f4645; /* border/default */
+  --line-subtle: #2a302f; /* border/subtle */
+  --line-brand: #74a096; /* border/brand */
+  --line-strong: #7e8684; /* border/strong */
+  --mint-strong: #5fd3a8; /* icon/accent */
+
+  /* shadcn mapping */
+  --card: var(--surface);
+  --card-foreground: #ffffff;
+  --popover: var(--sheet);
+  --popover-foreground: #ffffff;
+  --muted: var(--surface);
+  --muted-foreground: var(--sub);
+  --accent: var(--surface-raised);
+  --accent-foreground: #ffffff;
+  --destructive: #e25555;
+  --destructive-foreground: #f08a8a;
+  --border: var(--line-subtle);
+  --input: var(--line);
+  --ring: var(--teal);
+
+  /* Legacy names still used by the AI transcript and play views. */
+  --placeholder: var(--tertiary);
+  --icon: var(--tertiary);
+  --bubble-user: var(--brand-tint);
+  --bubble-ai: var(--surface-raised);
+  --panel: var(--surface);
+  --composer: var(--sheet);
+  --nav: var(--glass);
+
+  --warning: #e0a458;
+  --success: var(--mint);
+  --info: var(--teal);
+  --code: #000000;
+  --toast-error: #2a1816;
+
+  /* Read by SensorChart via getComputedStyle. */
+  --grid: rgb(255 255 255 / 0.1);
+  --axis-x: #e0a458;
+  --axis-y: #94bbb6;
+  --axis-z: #a8d5a2;
+
+  color-scheme: dark;
+}
+
+@theme inline {
+  --font-sans: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', system-ui, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
+
+  /* Figma type styles (Noto Sans KR in the file; Pretendard here). All use -1% tracking. */
+  --text-title-lg: 24px;
+  --text-title-lg--line-height: 32px;
+  --text-title-lg--letter-spacing: -0.01em;
+  --text-title-lg--font-weight: 700;
+  --text-title-md: 20px;
+  --text-title-md--line-height: 28px;
+  --text-title-md--letter-spacing: -0.01em;
+  --text-title-md--font-weight: 500;
+  --text-title-sm: 18px;
+  --text-title-sm--line-height: 26px;
+  --text-title-sm--letter-spacing: -0.01em;
+  --text-title-sm--font-weight: 500;
+  --text-body-lg: 16px;
+  --text-body-lg--line-height: 24px;
+  --text-body-lg--letter-spacing: -0.01em;
+  --text-body-md: 14px;
+  --text-body-md--line-height: 20px;
+  --text-body-md--letter-spacing: -0.01em;
+  --text-body-sm: 12px;
+  --text-body-sm--line-height: 16px;
+  --text-body-sm--letter-spacing: -0.01em;
+  --text-label-md: 14px;
+  --text-label-md--line-height: 20px;
+  --text-label-md--letter-spacing: -0.01em;
+  --text-label-md--font-weight: 500;
+  --text-label-sm: 12px;
+  --text-label-sm--line-height: 16px;
+  --text-label-sm--letter-spacing: -0.01em;
+  --text-label-sm--font-weight: 500;
+
+  /* Generic sizes (transcript, play views). */
+  --text-xs--line-height: 16px;
+  --text-sm--line-height: 20px;
+  --text-base--line-height: 24px;
+  --text-lg--line-height: 26px;
+  --text-xl--line-height: 28px;
+  --text-2xl--line-height: 32px;
+
+  /* radius/md 10 · lg 16 · xl 20 · sheet 28 */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-2xl: 28px;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-surface-raised: var(--surface-raised);
+  --color-brand-subtle: var(--brand-subtle);
+  --color-brand-tint: var(--brand-tint);
+  --color-sheet: var(--sheet);
+  --color-glass: var(--glass);
+  --color-sub: var(--sub);
+  --color-tertiary: var(--tertiary);
+  --color-faint: var(--faint);
+  --color-mint: var(--mint);
+  --color-mint-strong: var(--mint-strong);
+  --color-teal: var(--teal);
+  --color-danger: var(--danger);
+  --color-line: var(--line);
+  --color-line-subtle: var(--line-subtle);
+  --color-line-brand: var(--line-brand);
+  --color-line-strong: var(--line-strong);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-placeholder: var(--placeholder);
+  --color-icon: var(--icon);
+  --color-bubble-user: var(--bubble-user);
+  --color-bubble-ai: var(--bubble-ai);
+  --color-panel: var(--panel);
+  --color-composer: var(--composer);
+  --color-nav: var(--nav);
+  --color-warning: var(--warning);
+  --color-success: var(--success);
+  --color-info: var(--info);
+  --color-code: var(--code);
+  --color-axis-x: var(--axis-x);
+  --color-axis-y: var(--axis-y);
+  --color-axis-z: var(--axis-z);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  html {
+    background: var(--background);
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    line-height: normal;
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button:not(:disabled),
+  [role='button']:not(:disabled) {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+/* Horizontal rows (templates, filters) scroll without a visible bar. */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* Top-of-screen green glow behind every main screen (Figma "bg gradient", 340px). */
+@utility hero-glow {
+  background: linear-gradient(to bottom, var(--hero-top), rgb(35 54 50 / 0));
+}
+
+/* Card thumbnails ("Template Card Compact" / template rows). */
+@utility thumb-gradient {
+  background-image: linear-gradient(150deg, #233632 0%, #0b1513 71.429%);
+}
+
+/* Chat "typing" dots. */
+@keyframes typing {
+  0%,
+  60%,
+  100% {
+    opacity: 0.3;
+    transform: translateY(0);
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+}
+
+@utility typing-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--muted-foreground);
+  animation: typing 1.2s infinite ease-in-out;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+    opacity: 0.7;
+  }
+}
+
+/* Heart toggle pop. */
+@keyframes heart-pop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.25); }
+  100% { transform: scale(1); }
+}
+
+/* Anything that animates or transitions collapses to an instant change. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ── Play views (ring game, demo slides) ─────────────────────────────────── */
+@keyframes pulse-soft {
+  0%, 100% { box-shadow: 0 0 28px rgb(148 187 182 / 0.25); }
+  50% { box-shadow: 0 0 56px rgb(148 187 182 / 0.55); }
+}
+
+@keyframes slide-enter {
+  from { opacity: 0; transform: translateX(calc(var(--dir, 1) * 90px)) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes slide-leave {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateX(calc(var(--dir, 1) * -90px)) scale(0.985); }
+}
+@utility slide-enter {
+  animation: slide-enter 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@utility slide-leave {
+  animation: slide-leave 300ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+/* Gesture toast on the deck: pop in, hold, fade out. */
+@keyframes gesture-toast {
+  0% { opacity: 0; transform: translate(-50%, 24px) scale(0.9); }
+  12% { opacity: 1; transform: translate(-50%, 0) scale(1.03); }
+  20% { transform: translate(-50%, 0) scale(1); }
+  75% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -10px) scale(0.98); }
+}
+@utility gesture-toast {
+  animation: gesture-toast 1700ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes orbit {
+  to { transform: rotate(360deg); }
+}
+@utility orbit {
+  animation: orbit 18s linear infinite;
+}
+
+/* Dot travelling along a flow-diagram connector. */
+@keyframes flow-dot {
+  0% { left: 0; opacity: 0; }
+  15% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { left: 100%; opacity: 0; }
+}
+@utility flow-dot {
+  animation: flow-dot 1.8s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
+/* ── AI work transcript ──────────────────────────────────────────────────── */
+@keyframes shimmer {
+  from { background-position: 150% 0; }
+  to { background-position: -50% 0; }
+}
+/* Light sweeping across muted text: "작업 중". */
+@utility shimmer-text {
+  background: linear-gradient(90deg, var(--muted-foreground) 35%, #ffffff 50%, var(--muted-foreground) 65%) 0 0 / 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shimmer 2.4s linear infinite;
+  @media (prefers-reduced-motion: reduce) {
+    background: none;
+    color: var(--muted-foreground);
+  }
+}
+
+@keyframes caret-blink {
+  0%, 50% { opacity: 1; }
+  50.01%, 100% { opacity: 0; }
+}
+@utility caret-blink {
+  animation: caret-blink 1s infinite;
+}
+
+/* Soft highlight moving along the ETA bar. */
+@keyframes sheen {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(250%); }
+}
+@utility progress-sheen {
+  position: relative;
+  overflow: hidden;
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    width: 40%;
+    background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.55), transparent);
+    animation: sheen 1.8s ease-in-out infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &::after { display: none; }
+  }
+}

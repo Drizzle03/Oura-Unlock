@@ -4,9 +4,9 @@ import type { Sample, SampleSource, SourceStatus } from '../types.ts';
  * Stand-in for the ring until it is paired. Emits a resting wrist with sensor
  * noise at the ring's ~50 Hz, and can play scripted motions on demand.
  *
- * G is a guess at raw counts per 1 g; replace it once real recordings exist.
+ * G is raw counts per 1 g, measured on a real Ring 5 (|a| ≈ 1000–1070 at rest).
  */
-export const G = 4096;
+export const G = 1024;
 const HZ = 50;
 
 type Motion = (k: number) => { roll: number; pitch: number; jolt: [number, number, number] };

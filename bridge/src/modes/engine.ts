@@ -13,6 +13,8 @@ import {
 } from '../../../shared/protocol.ts';
 import { executeAction } from '../actions/execute.ts';
 import { checkAccessibility } from '../actions/native.ts';
+import { actionIcon, Hud, TONE } from '../hud.ts';
+import { hasBuild, removePlugin } from '../plugins/workspace.ts';
 import { ScriptProcess } from '../sandbox/host.ts';
 import { DATA_DIR, readJson, writeJsonAtomic } from '../storage.ts';
 import type { Sample } from '../types.ts';
@@ -41,6 +43,14 @@ export class ModeEngine {
   private activeModeId: string | null = null;
   /** Default on, so nothing fires on the developer's Mac until asked. */
   private dryRun = true;
+  /** On-screen gesture HUD on the Mac; persisted, default on. */
+  private overlay = true;
+  /**
+   * Clients that asked to suspend actions (a web game handling gestures
+   * itself). In memory only; a client's entry goes when its socket closes.
+   */
+  private suspendedBy = new Set<object>();
+  private hud = new Hud();
   private system: SystemStatus = { accessibility: null };
   private lastFired = new Map<GestureId, number>();
   private broadcast: Send;
@@ -52,20 +62,40 @@ export class ModeEngine {
 
   constructor(broadcast: Send) {
     this.broadcast = broadcast;
-    const saved = readJson<{ activeModeId?: string | null; dryRun?: boolean }>(STATE_FILE, {});
+    const saved = readJson<{ activeModeId?: string | null; dryRun?: boolean; overlay?: boolean }>(STATE_FILE, {});
     if (typeof saved.dryRun === 'boolean') this.dryRun = saved.dryRun;
+    if (typeof saved.overlay === 'boolean') this.overlay = saved.overlay;
+    this.hud.setEnabled(this.overlay);
     const active = saved.activeModeId ? this.modes.get(saved.activeModeId) : undefined;
     if (active && this.grants.missing(active).length === 0) this.activeModeId = active.id;
     this.syncScript();
   }
 
-  /** Kills the script process; call on bridge shutdown. */
+  /** Kills the script and HUD processes; call on bridge shutdown. */
   shutdown(): void {
     this.script?.stop();
     this.script = undefined;
+    this.hud.stop();
+  }
+
+  /** A WebSocket closed: drop its suspension so a closed game tab never leaves the ring dead. */
+  clientClosed(client: object): void {
+    if (this.suspendedBy.delete(client) && this.suspendedBy.size === 0) {
+      console.log('[modes] actions resumed (suspending client disconnected)');
+      this.changed();
+    }
+  }
+
+  private get suspended(): boolean {
+    return this.suspendedBy.size > 0;
   }
 
   /** Pid of the running script process (for diagnostics and tests). */
+  /** A saved mode (builtin or user), for the plugin HTTP server. */
+  mode(id: string): Mode | undefined {
+    return this.modes.get(id);
+  }
+
   scriptPid(): number | undefined {
     return this.script?.pid;
   }
@@ -77,12 +107,17 @@ export class ModeEngine {
       activeModeId: this.activeModeId,
       grants: this.grants.list(modes),
       dryRun: this.dryRun,
+      overlay: this.overlay,
+      actionsSuspended: this.suspended,
       system: { ...this.system },
     };
   }
 
-  /** Returns false for message types that aren't the engine's. */
-  handle(msg: any, reply: Send): boolean {
+  /**
+   * Returns false for message types that aren't the engine's. `client`
+   * identifies the sender (its socket) for per-client state like suspension.
+   */
+  handle(msg: any, reply: Send, client: object = reply): boolean {
     switch (msg?.type) {
       case 'mode.activate':
         this.activate(String(msg.id), reply);
@@ -111,6 +146,7 @@ export class ModeEngine {
         const id = String(msg.id);
         if (this.modes.isBuiltin(id)) return this.error(reply, '기본 제공 모드는 삭제할 수 없습니다.');
         if (!this.modes.remove(id)) return this.error(reply, '모드를 찾을 수 없습니다.');
+        removePlugin(id);
         this.grants.revoke(id);
         if (this.activeModeId === id) this.setActive(null);
         else this.changed();
@@ -122,10 +158,31 @@ export class ModeEngine {
         this.persist();
         this.changed();
         return true;
+      case 'settings.overlay':
+        if (typeof msg.value !== 'boolean') return true;
+        this.overlay = msg.value;
+        this.hud.setEnabled(this.overlay);
+        this.persist();
+        this.changed();
+        if (this.overlay) this.hud.show({ title: '제스처 표시 켜짐', subtitle: '동작할 때마다 화면에 표시합니다', icon: '✓', tone: 'ok' });
+        return true;
+      case 'actions.suspend': {
+        if (typeof msg.value !== 'boolean') return true;
+        const was = this.suspended;
+        // true: this client takes the ring over. false: actions resume for everyone.
+        if (msg.value) this.suspendedBy.add(client);
+        else this.suspendedBy.clear();
+        if (was !== this.suspended) {
+          console.log(`[modes] actions ${this.suspended ? 'suspended' : 'resumed'}`);
+          this.changed();
+        }
+        return true;
+      }
       case 'action.test': {
         if (!(msg.gesture in GESTURES)) return this.error(reply, '알 수 없는 제스처입니다.');
         const mode = this.active();
         if (!mode) return this.error(reply, '활성화된 모드가 없습니다.');
+        if (this.suspended) return this.error(reply, '다른 화면이 제스처를 쓰는 중이라 동작이 일시 중지되어 있습니다.');
         if (!mode.bindings.some((b) => b.gesture === msg.gesture) && !mode.script) {
           return this.error(reply, `'${GESTURES[msg.gesture as GestureId].label}'에 연결된 동작이 없습니다.`);
         }
@@ -157,6 +214,7 @@ export class ModeEngine {
   }
 
   private async dispatch(gesture: GestureId): Promise<void> {
+    if (this.suspended) return;
     const mode = this.active();
     const binding = mode?.bindings.find((b) => b.gesture === gesture);
     if (!mode || !binding) return;
@@ -171,6 +229,8 @@ export class ModeEngine {
   private async scriptAction(proc: ScriptProcess, raw: unknown, rawLabel: string | undefined): Promise<void> {
     const mode = this.active();
     if (proc !== this.script || !mode || mode.id !== proc.modeId || !mode.script) return;
+    // Suspended: the script keeps running (and seeing the ring) but its actions are dropped unlogged.
+    if (this.suspended) return;
     const t = Date.now();
     this.scriptActions = this.scriptActions.filter((x) => t - x < 1000);
     const r = parseAction(raw);
@@ -215,6 +275,14 @@ export class ModeEngine {
     if (entry.message === undefined) delete entry.message;
     console.log('[action]', mode.id, gesture, action.type, entry.result, entry.message ?? '');
     this.broadcast({ type: 'action', ...entry });
+    // After dispatch, so the card can never delay the action itself.
+    const failed = entry.result === 'blocked' || entry.result === 'error';
+    this.hud.show({
+      title: label,
+      subtitle: failed && entry.message ? entry.message : gesture === 'script' ? '스크립트' : GESTURES[gesture].label,
+      icon: actionIcon(action),
+      tone: TONE[entry.result],
+    });
   }
 
   private activate(id: string, reply: Send): void {
@@ -241,6 +309,11 @@ export class ModeEngine {
       this.error(reply, '기본 제공 모드는 덮어쓸 수 없습니다. 복사본으로 저장하세요.');
       return;
     }
+    // uiHash must name a screen the bridge built itself (see plugins/workspace.ts).
+    if (r.mode.uiHash && !hasBuild(r.mode.id, r.mode.uiHash)) {
+      this.error(reply, '이 모드의 화면 파일을 찾을 수 없습니다. AI에게 화면을 다시 만들어 달라고 해 주세요.');
+      return;
+    }
     this.modes.put(r.mode);
     // A behavior change voids the grant (its hash no longer matches); an
     // active mode must stop rather than keep running unapproved bindings.
@@ -253,11 +326,23 @@ export class ModeEngine {
   }
 
   private setActive(id: string | null): void {
+    const before = this.active();
     this.activeModeId = id;
     this.lastFired.clear();
     this.persist();
     this.syncScript();
     this.changed();
+    const now = this.active();
+    if (now) {
+      this.hud.show({
+        title: `${now.name} 적용됨`,
+        subtitle: this.dryRun ? '실제 입력은 보내지 않습니다' : '링 제스처로 제어합니다',
+        icon: '✓',
+        tone: this.dryRun ? 'test' : 'ok',
+      });
+    } else if (before) {
+      this.hud.show({ title: `${before.name} 해제됨`, subtitle: '제스처 동작이 꺼졌습니다', icon: '⏻', tone: 'ok' });
+    }
   }
 
   /**
@@ -301,7 +386,7 @@ export class ModeEngine {
   }
 
   private persist(): void {
-    writeJsonAtomic(STATE_FILE, { activeModeId: this.activeModeId, dryRun: this.dryRun });
+    writeJsonAtomic(STATE_FILE, { activeModeId: this.activeModeId, dryRun: this.dryRun, overlay: this.overlay });
   }
 
   private changed(): void {

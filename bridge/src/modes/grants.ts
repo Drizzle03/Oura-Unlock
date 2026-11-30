@@ -16,7 +16,7 @@ function canonical(v: unknown): string {
 }
 
 /**
- * Hashes only what the mode can do (permissions + gesture→action + script), so
+ * Hashes only what the mode can do (permissions + gesture→action + script + screen), so
  * renaming a mode, relabeling a binding or retagging keeps the approval, but
  * any behavior change (including a one-character script edit) asks again.
  */
@@ -28,6 +28,8 @@ export function modeHash(mode: Mode): string {
       .sort((a, b) => a.gesture.localeCompare(b.gesture)),
     // Absent for script-less modes, so their existing grants keep matching.
     script: mode.script || undefined,
+    // The mode's screen: editing any ui/ file changes the hash and asks again.
+    ui: mode.uiHash || undefined,
   };
   return createHash('sha256').update(canonical(behavior)).digest('hex');
 }

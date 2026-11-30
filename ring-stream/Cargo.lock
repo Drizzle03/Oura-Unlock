@@ -631,10 +631,14 @@ name = "ring-stream"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "async-trait",
+ "btleplug",
+ "futures",
  "hex",
  "oura-link",
  "oura-protocol",
  "tokio",
+ "uuid",
 ]
 
 [[package]]

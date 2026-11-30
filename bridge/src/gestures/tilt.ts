@@ -28,7 +28,7 @@ export class TiltHoldDetector implements Detector {
   private opts: TiltOptions;
 
   constructor(opts: Partial<TiltOptions> = {}) {
-    this.opts = { sideAxis: 'y', upAxis: 'z', fireDeg: 35, neutralDeg: 15, holdMs: 300, ...opts };
+    this.opts = { sideAxis: 'y', upAxis: 'z', fireDeg: 25, neutralDeg: 10, holdMs: 200, ...opts };
   }
 
   update(s: Sample): GestureEvent | null {

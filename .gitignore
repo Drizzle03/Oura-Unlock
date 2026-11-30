@@ -10,3 +10,8 @@ data/modes/
 tools/iphone-key/.venv/
 tools/iphone-key/out/
 *.tsbuildinfo
+data/plugins/
+data/plugin-builds/
+*.log
+.env*
+.vercel

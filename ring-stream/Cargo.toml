@@ -11,6 +11,29 @@ oura-protocol = { path = "../../../open_oura/crates/oura-protocol" }
 tokio = { version = "1", features = ["full"] }
 anyhow = "1"
 hex = "0.4"
+btleplug = "0.11"
+futures = "0.3"
+async-trait = "0.1"
+uuid = "1"
+
+[[bin]]
+name = "ring-stream"
+path = "src/main.rs"
+
+# Exploratory: logs every notification per characteristic, RSSI, and the
+# on-demand real-time stream. Read-only apart from time-boxed real-time requests.
+[[bin]]
+name = "ring-probe"
+path = "src/probe.rs"
+
+# Exploratory: sweeps feature ids and real-time measurement bits.
+[[bin]]
+name = "ring-sweep"
+path = "src/sweep.rs"
+
+[[bin]]
+name = "ring-session"
+path = "src/session.rs"
 
 [profile.release]
 lto = true

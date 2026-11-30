@@ -38,8 +38,8 @@ export function SensorChart({ samples }: { samples: React.RefObject<Sample[]> })
       ctx.stroke();
       if (data.length < 2) return;
 
-      // Symmetric scale around zero, never tighter than ±1.2 g (mock G = 4096).
-      let peak = 4096 * 1.2;
+      // Symmetric scale around zero, never tighter than ±1.2 g (1 g ≈ 1024 counts on Ring 5).
+      let peak = 1024 * 1.2;
       for (const s of data) peak = Math.max(peak, Math.abs(s.x), Math.abs(s.y), Math.abs(s.z));
       const n = 400;
       const step = w / (n - 1);
@@ -64,12 +64,12 @@ export function SensorChart({ samples }: { samples: React.RefObject<Sample[]> })
   }, [samples]);
 
   return (
-    <div className="chart">
-      <canvas ref={canvas} aria-label="실시간 가속도 그래프" />
-      <div className="legend">
+    <div>
+      <canvas ref={canvas} role="img" aria-label="실시간 가속도 그래프" className="block h-[180px] w-full" />
+      <div className="mt-2 flex gap-4 text-xs text-muted-foreground">
         {AXES.map((a) => (
-          <span key={a.key}>
-            <i style={{ background: a.color }} />
+          <span key={a.key} className="flex items-center gap-1.5">
+            <i className="inline-block h-[3px] w-2.5 rounded-xs" style={{ background: a.color }} aria-hidden />
             {a.key}
           </span>
         ))}

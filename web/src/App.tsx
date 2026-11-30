@@ -1,133 +1,345 @@
-import { useCallback, useEffect, useState } from 'react';
-import { GESTURES, type GestureId, type Mode } from '../../shared/protocol.ts';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { toast } from 'sonner';
+import type { Mode } from '../../shared/protocol.ts';
 import { ActionLog } from './ActionLog';
-import { AiChat, useAiChat } from './AiChat';
-import { Community } from './CommunityTab';
-import { POSTS, TOP_POSTS, savedModeId } from './community';
-import { useBridge, type Bridge } from './bridge';
-import { ModeSheet } from './ModeSheet';
-import { CATEGORY_LABEL } from './modes';
+import { useAiChat } from './AiChat';
+import { useBridge, type BridgeError } from './bridge';
+import { CATEGORY_NAME, savedModeId, type CommunityPost } from './community';
+import { Toaster } from '@/components/ui/sonner';
+import { cn } from '@/lib/utils';
+import { PortalContainer } from '@/lib/portal';
+import { DesktopContext, useDesktopQuery } from '@/lib/breakpoint';
+import { DesktopShell } from './desktop/Shell';
+import { AppContext, ROOTS, WITH_TAB_BAR, isRoot, type App as AppApi, type Play, type Route } from './nav';
 import { PermissionDialog } from './PermissionDialog';
-import { SensorChart } from './SensorChart';
-import { Settings } from './Settings';
-import { TemplateCard } from './TemplateCard';
-import { Toast } from './Toast';
+import { DemoSlides } from './play/DemoSlides';
+import { PluginScreen } from './play/PluginScreen';
+import { RhythmGame } from './play/RhythmGame';
+import { RingGame } from './play/RingGame';
+import { Applied } from './screens/Applied';
+import { Community } from './screens/Community';
+import { ChatScreen, Customize, tileText } from './screens/Customize';
+import { Home } from './screens/Home';
+import { Lab } from './screens/Lab';
+import { MenuPanel } from './screens/Menu';
+import { MoreSheet, MyTemplates } from './screens/MyTemplates';
+import { LaptopConnect, PresentMode } from './screens/Present';
+import { Profile } from './screens/Profile';
+import { ResultSheet } from './screens/ResultSheet';
+import { Settings } from './screens/Settings';
+import { ImportSheet, TemplateDetail } from './screens/TemplateDetail';
+import { Sheet, TabBar, type TabId } from './ui/kit';
 
-type Tab = 'home' | 'ai' | 'community' | 'me' | 'lab';
-type Sheet = { kind: 'mode'; id: string } | { kind: 'post'; id: string };
+/** Which tab a pushed screen belongs to when it is the root of the stack. */
+function tabOf(stack: Route[]): TabId {
+  const root = stack[0];
+  if (root.name === 'custom' || root.name === 'chat') return 'custom';
+  if (root.name === 'community') return 'community';
+  if (root.name === 'profile') return 'profile';
+  return 'home';
+}
 
-const STATE_LABEL: Record<string, string> = {
-  idle: '대기 중',
-  connecting: '연결 중…',
-  connected: '연결됨',
-  streaming: '연결됨',
-  error: '오류',
-};
-
-const MOTION_LABEL: Record<string, string> = {
-  tilt_left: '왼쪽 기울이기',
-  tilt_right: '오른쪽 기울이기',
-  flick: '튕기기',
-  shake: '흔들기',
-};
+const routeKey = (r: Route, depth: number) => `${depth}:${r.name}:${'id' in r ? r.id : 'modeId' in r ? r.modeId : ''}`;
 
 export function App() {
   const bridge = useBridge();
   const chat = useAiChat(bridge);
-  const [tab, setTab] = useState<Tab>('home');
-  const [sheet, setSheet] = useState<Sheet | null>(null);
-  const closeSheet = useCallback(() => setSheet(null), []);
-  const openMode = useCallback((id: string) => setSheet({ kind: 'mode', id }), []);
-  const openPost = useCallback((id: string) => setSheet({ kind: 'post', id }), []);
-  const keyboardOpen = useChatViewport(tab === 'ai');
-  const modes = bridge.modeState?.modes;
+  const [stack, setStack] = useState<Route[]>([ROOTS.home]);
+  // Slide direction of the screen transition: 1 push, -1 back, 0 tab switch.
+  const [dir, setDir] = useState(0);
+  const route = stack[stack.length - 1];
+  const tab = tabOf(stack);
+  const scrollRef = useRef<HTMLElement>(null);
+  const scrollMemo = useRef<number[]>([]);
+  const [portalEl, setPortalEl] = useState<HTMLDivElement | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [logOpen, setLogOpen] = useState(false);
+  const [seenAction, setSeenAction] = useState(0);
+  const [play, setPlay] = useState<Play | null>(null);
+  const [screen, setScreen] = useState<Mode | null>(null);
+  const [result, setResult] = useState<{ draft: Mode; open: boolean } | null>(null);
+  const [importing, setImporting] = useState<{ post: CommunityPost; open: boolean } | null>(null);
+  const [more, setMore] = useState<{ mode: Mode; open: boolean } | null>(null);
+  const keyboardOpen = useAppViewport(route.name === 'chat');
+  const desktop = useDesktopQuery();
+  const { actions, send } = bridge;
+  const unread = actions.length > 0 && actions[0].t !== seenAction;
+  const seenIndex = actions.findIndex((a) => a.t === seenAction);
+  const unreadCount = seenIndex < 0 ? actions.length : seenIndex;
+
+  const remember = useCallback(() => {
+    scrollMemo.current[stack.length - 1] = scrollRef.current?.scrollTop ?? 0;
+  }, [stack.length]);
+
+  const go = useCallback(
+    (r: Route) => {
+      remember();
+      setMenuOpen(false);
+      if (isRoot(r)) {
+        setDir(0);
+        setStack([r]);
+      } else {
+        setDir(1);
+        setStack((s) => [...s, r]);
+      }
+    },
+    [remember],
+  );
+  const back = useCallback(() => {
+    setDir(-1);
+    setStack((s) => (s.length > 1 ? s.slice(0, -1) : [ROOTS.home]));
+  }, []);
+  const selectTab = useCallback((t: TabId) => go(ROOTS[t]), [go]);
+
+  // Restore the scroll position when coming back; start at the top otherwise.
+  const key = routeKey(route, stack.length - 1);
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollTop = dir < 0 ? (scrollMemo.current[stack.length - 1] ?? 0) : 0;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+
+  const startChat = useCallback(
+    (category?: Parameters<AppApi['startChat']>[0]) => {
+      if (category && category !== 'custom') {
+        const label = category === 'presentation' ? CATEGORY_NAME.presentation : tileText(category);
+        if (!chat.start(label, label)) toast('맥 브리지에 연결되면 AI와 대화할 수 있어요');
+      } else chat.reset();
+      remember();
+      setMenuOpen(false);
+      setDir(1);
+      setStack([ROOTS.custom, { name: 'chat' }]);
+    },
+    [chat, remember],
+  );
+
+  const startChatText = useCallback(
+    (text: string) => {
+      if (!chat.start(text, null)) {
+        toast('맥 브리지에 연결되면 AI와 대화할 수 있어요');
+        return;
+      }
+      remember();
+      setMenuOpen(false);
+      setDir(1);
+      setStack([ROOTS.custom, { name: 'chat' }]);
+    },
+    [chat, remember],
+  );
 
   const editWithAi = useCallback(
     (mode: Mode) => {
       chat.editMode(mode);
-      setSheet(null);
-      setTab('ai');
+      setMore((m) => (m ? { ...m, open: false } : m));
+      setResult((r) => (r ? { ...r, open: false } : r));
+      setMenuOpen(false);
+      setDir(1);
+      setStack([ROOTS.custom, { name: 'chat' }]);
     },
     [chat],
   );
 
-  let sheetEl = null;
-  if (sheet?.kind === 'mode') {
-    const mode = modes?.find((m) => m.id === sheet.id);
-    if (mode) sheetEl = <ModeSheet bridge={bridge} mode={mode} onClose={closeSheet} onEditWithAi={editWithAi} />;
-  } else if (sheet?.kind === 'post') {
-    const post = POSTS.find((p) => p.id === sheet.id);
-    if (post) {
-      const id = savedModeId(post);
-      const saved = modes?.find((m) => m.id === id);
-      const mode: Mode = saved ?? { ...post.mode, id, builtin: false };
-      sheetEl = (
-        <ModeSheet
-          bridge={bridge}
-          mode={mode}
-          onClose={closeSheet}
-          onEditWithAi={saved ? editWithAi : undefined}
-          community={{
-            installed: !!saved,
-            onAdd: () => bridge.send({ type: 'mode.save', mode: { ...post.mode, id, builtin: false } }),
-          }}
-        />
-      );
-    }
+  const openLog = useCallback(() => {
+    if (actions.length) setSeenAction(actions[0].t);
+    setLogOpen(true);
+  }, [actions]);
+
+  const openScreen = useCallback((mode: Mode) => {
+    setMenuOpen(false);
+    setResult((r) => (r ? { ...r, open: false } : r));
+    setScreen(mode);
+  }, []);
+
+  const importPost = useCallback(
+    (post: CommunityPost) => {
+      const mode: Mode = { ...post.mode, id: savedModeId(post), builtin: false };
+      send({ type: 'mode.save', mode });
+      send({ type: 'mode.activate', id: mode.id });
+      return mode;
+    },
+    [send],
+  );
+
+  const app: AppApi = useMemo(
+    () => ({
+      bridge,
+      chat,
+      route,
+      tab,
+      go,
+      back,
+      selectTab,
+      startChat,
+      startChatText,
+      editWithAi,
+      openMenu: () => setMenuOpen(true),
+      openLog,
+      openPlay: (p) => {
+        setMenuOpen(false);
+        setPlay(p);
+      },
+      openScreen,
+      openResult: (draft) => setResult({ draft, open: true }),
+      openImport: (post) => setImporting({ post, open: true }),
+      openMore: (mode) => setMore({ mode, open: true }),
+      importPost,
+      unread,
+      unreadCount,
+      desktop,
+    }),
+    [bridge, chat, route, tab, go, back, selectTab, startChat, startChatText, editWithAi, openLog, openScreen, importPost, unread, unreadCount, desktop],
+  );
+
+  // Esc closes the menu.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMenuOpen(false);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [menuOpen]);
+
+  const isChat = route.name === 'chat';
+  let body: React.ReactNode;
+  switch (route.name) {
+    case 'home':
+      body = <Home />;
+      break;
+    case 'custom':
+      body = <Customize />;
+      break;
+    case 'chat':
+      body = <ChatScreen keyboardOpen={keyboardOpen} />;
+      break;
+    case 'community':
+      body = <Community initialFilter={route.filter} />;
+      break;
+    case 'profile':
+      body = <Profile />;
+      break;
+    case 'templates':
+      body = <MyTemplates notice={route.notice} />;
+      break;
+    case 'mode':
+      body = <TemplateDetail target={{ kind: 'mode', id: route.id }} />;
+      break;
+    case 'post':
+      body = <TemplateDetail target={{ kind: 'post', id: route.id }} />;
+      break;
+    case 'applied':
+      body = <Applied modeId={route.modeId} />;
+      break;
+    case 'laptop':
+      body = <LaptopConnect />;
+      break;
+    case 'present':
+      body = <PresentMode />;
+      break;
+    case 'settings':
+      body = <Settings />;
+      break;
+    case 'lab':
+      body = <Lab />;
+      break;
   }
 
+  // Sheets, dialogs, toasts and the overlay root; shared by both layouts.
+  const overlays = (
+    <>
+      {result && (
+        <ResultSheet
+          draft={result.draft}
+          open={result.open}
+          onOpenChange={(open) => setResult((r) => (r ? { ...r, open } : r))}
+          connected={bridge.connected}
+          onEdit={() => setResult((r) => (r ? { ...r, open: false } : r))}
+          onApply={(mode) => {
+            chat.apply(mode);
+            setResult((r) => (r ? { ...r, open: false } : r));
+            go({ name: 'applied', modeId: mode.id });
+          }}
+        />
+      )}
+      {importing && <ImportSheet post={importing.post} open={importing.open} onOpenChange={(open) => setImporting((s) => (s ? { ...s, open } : s))} />}
+      {more && <MoreSheet mode={more.mode} open={more.open} onOpenChange={(open) => setMore((s) => (s ? { ...s, open } : s))} />}
+      <Sheet open={logOpen} onOpenChange={setLogOpen} title="알림" description="링 제스처로 실행된 동작 기록이에요." className="gap-4" panel>
+        <div className="flex flex-col gap-1 pt-1">
+          <h2 className="text-title-md">알림</h2>
+          <p className="text-body-sm text-tertiary">링 제스처로 실행된 동작 기록이에요.</p>
+        </div>
+        <ActionLog entries={actions} />
+      </Sheet>
+
+      {/* The plugin screen asks for permissions itself; a modal dialog behind it would block its clicks. */}
+      {!screen && <PermissionDialog bridge={bridge} />}
+      <ErrorToasts error={bridge.error} onDismiss={bridge.dismissError} />
+      {/* Overlay root: `contain` makes fixed children (sheets, dialogs, toasts) position and clip inside the phone column (or the desktop shell). */}
+      <div ref={setPortalEl} className="pointer-events-none absolute inset-0 z-50 [contain:layout_paint] [&>*]:pointer-events-auto">
+        <Toaster />
+      </div>
+    </>
+  );
+
   return (
-    <div className={`app ${tab === 'ai' ? 'chat-open' : ''} ${keyboardOpen ? 'kb-open' : ''}`}>
-      <header className="top">
-        <span className="logo">ŌURA UNLOCK</span>
-      </header>
-      <main className={tab === 'ai' ? 'chat-main' : ''}>
-        {tab === 'home' && (
-          <Home
-            bridge={bridge}
-            openLab={() => setTab('lab')}
-            openMode={openMode}
-            openPost={openPost}
-            startAi={() => setTab('ai')}
-            openCommunity={() => setTab('community')}
-          />
-        )}
-        {tab === 'lab' && <Lab bridge={bridge} />}
-        {tab === 'ai' && <AiChat chat={chat} bridge={bridge} />}
-        {tab === 'community' && <Community bridge={bridge} openPost={openPost} startAi={() => setTab('ai')} />}
-        {tab === 'me' && <Settings bridge={bridge} />}
-      </main>
-      {sheetEl}
-      <PermissionDialog bridge={bridge} />
-      <Toast error={bridge.error} onDismiss={bridge.dismissError} />
-      <nav className="tabs">
-        {(
-          [
-            ['home', '홈'],
-            ['ai', '✦ AI'],
-            ['community', '커뮤니티'],
-            ['me', '내 정보'],
-          ] as const
-        ).map(([id, label]) => (
-          <button key={id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)} aria-current={tab === id ? 'page' : undefined}>
-            {label}
-          </button>
-        ))}
-      </nav>
-    </div>
+    <DesktopContext.Provider value={desktop}>
+      <AppContext.Provider value={app}>
+        <PortalContainer.Provider value={portalEl}>
+          {desktop ? (
+            <DesktopShell inert={!!play || !!screen} scrollRef={scrollRef} routeKey={key} fallback={body}>
+              {overlays}
+            </DesktopShell>
+          ) : (
+            <div inert={!!play || !!screen} className="relative mx-auto h-[var(--app-h,100dvh)] w-full max-w-[430px] overflow-hidden bg-black">
+              <MenuPanel open={menuOpen} onClose={() => setMenuOpen(false)} />
+              <div
+                className={cn(
+                  'absolute inset-0 flex flex-col overflow-hidden bg-black transition-[transform,border-radius] duration-300 ease-out motion-reduce:transition-none',
+                  menuOpen && 'translate-x-[calc(100%-72px)] rounded-[36px] shadow-[-12px_0_40px_rgb(0_0_0/0.6)]',
+                )}
+              >
+                <div inert={menuOpen} className="relative flex min-h-0 flex-1 flex-col">
+                  <main ref={scrollRef} className={cn('relative flex min-h-0 flex-1 flex-col overflow-x-hidden overscroll-contain', isChat ? 'overflow-y-hidden' : 'overflow-y-auto')}>
+                    <div aria-hidden className="hero-glow pointer-events-none absolute inset-x-0 top-0 h-[340px]" />
+                    <div
+                      key={key}
+                      className={cn(
+                        'relative flex flex-1 flex-col animate-in duration-250 ease-out fade-in',
+                        isChat && 'min-h-0',
+                        dir > 0 && 'slide-in-from-right-6',
+                        dir < 0 && 'slide-in-from-left-6',
+                      )}
+                    >
+                      {body}
+                    </div>
+                  </main>
+                  {WITH_TAB_BAR.includes(route.name) && <TabBar active={tab} onSelect={selectTab} />}
+                </div>
+                {menuOpen && <button aria-label="메뉴 닫기" onClick={() => setMenuOpen(false)} className="absolute inset-0 z-30 cursor-default bg-black/40 animate-in fade-in duration-300" />}
+              </div>
+
+              {overlays}
+            </div>
+          )}
+          {play === 'game' && <RingGame bridge={bridge} onClose={() => setPlay(null)} />}
+          {play === 'rhythm' && <RhythmGame bridge={bridge} onClose={() => setPlay(null)} />}
+          {play === 'slides' && <DemoSlides bridge={bridge} onClose={() => setPlay(null)} openGame={() => setPlay('game')} />}
+          {screen && !play && <PluginScreen key={screen.id} bridge={bridge} mode={screen} onClose={() => setScreen(null)} />}
+        </PortalContainer.Provider>
+      </AppContext.Provider>
+    </DesktopContext.Provider>
   );
 }
 
 /**
- * Keeps the chat layout inside the visible area when the on-screen keyboard
- * opens (iOS doesn't shrink dvh for it). Returns whether the keyboard looks open.
+ * Keeps the app inside the visible area when the on-screen keyboard opens (iOS
+ * doesn't shrink dvh for it). Returns whether the keyboard looks open in the chat.
  */
-function useChatViewport(active: boolean) {
+function useAppViewport(chatOpen: boolean) {
   const [kb, setKb] = useState(false);
   useEffect(() => {
     const vv = window.visualViewport;
     const root = document.documentElement;
-    if (!active || !vv) return;
+    if (!vv) return;
     const update = () => {
       root.style.setProperty('--app-h', `${vv.height}px`);
       setKb(window.innerHeight - vv.height > 120);
@@ -137,248 +349,21 @@ function useChatViewport(active: boolean) {
     return () => {
       vv.removeEventListener('resize', update);
       root.style.removeProperty('--app-h');
-      setKb(false);
     };
-  }, [active]);
-  return kb;
+  }, []);
+  return chatOpen && kb;
 }
 
-function RingCard({ bridge, onClick }: { bridge: Bridge; onClick?: () => void }) {
-  const { connected, status } = bridge;
-  const name = status?.kind === 'ring' ? 'Oura Ring 5' : '가상 링 (개발용)';
-  const state = !connected ? '맥 브리지 꺼짐' : STATE_LABEL[status?.state ?? 'idle'];
-  return (
-    <button className="card ring-card" onClick={onClick}>
-      <span className={`dot ${connected && status?.state === 'streaming' ? 'live' : ''}`} />
-      <span className="ring-text">
-        <strong>{name}</strong>
-        <small>{state}</small>
-      </span>
-      <span className="chev">›</span>
-    </button>
-  );
-}
-
-function ActiveModeCard({ bridge, openMode }: { bridge: Bridge; openMode: (id: string) => void }) {
-  const { modeState, send, connected } = bridge;
-  const active = modeState?.modes.find((m) => m.id === modeState.activeModeId);
-  return (
-    <section className="card active-mode">
-      <div className="active-text">
-        <small>
-          활성 모드
-          {modeState?.dryRun && <span className="tag subtle">테스트 모드</span>}
-        </small>
-        {active ? (
-          <button className="link" onClick={() => openMode(active.id)}>
-            {active.name}
-          </button>
-        ) : (
-          <strong className="none">활성 모드 없음</strong>
-        )}
-      </div>
-      {active && (
-        <button className="secondary" onClick={() => send({ type: 'mode.deactivate' })} disabled={!connected}>
-          해제
-        </button>
-      )}
-    </section>
-  );
-}
-
-function Home({
-  bridge,
-  openLab,
-  openMode,
-  openPost,
-  startAi,
-  openCommunity,
-}: {
-  bridge: Bridge;
-  openLab: () => void;
-  openMode: (id: string) => void;
-  openPost: (id: string) => void;
-  startAi: () => void;
-  openCommunity: () => void;
-}) {
-  const { modeState, connected } = bridge;
-  const builtins = modeState?.modes.filter((m) => m.builtin) ?? [];
-  const mine = modeState?.modes.filter((m) => !m.builtin) ?? [];
-  const activeId = modeState?.activeModeId;
-  return (
-    <>
-      <RingCard bridge={bridge} onClick={openLab} />
-      <ActiveModeCard bridge={bridge} openMode={openMode} />
-      <section className="card hero">
-        <h2>
-          나만의 오우라링
-          <br />
-          커스텀하기
-        </h2>
-        <p>새로운 링을 구매하셨나요? AI와 대화하며 링을 나만의 컨트롤러로 커스텀해보세요.</p>
-        <button className="primary" onClick={startAi}>
-          커스텀 시작하기
-        </button>
-      </section>
-
-      {mine.length > 0 && (
-        <section>
-          <h3 className="section-title">내 모드</h3>
-          <div className="mode-row">
-            {mine.map((m) => (
-              <TemplateCard
-                key={m.id}
-                className="in-row"
-                author={m.author}
-                title={m.name}
-                tags={m.tags ?? [CATEGORY_LABEL[m.category]]}
-                description={m.description}
-                hasScript={!!m.script}
-                likeId={`mode:${m.id}`}
-                active={activeId === m.id}
-                onOpen={() => openMode(m.id)}
-              />
-            ))}
-          </div>
-        </section>
-      )}
-
-      <section>
-        <div className="row section-head">
-          <h3 className="section-title">인기 템플릿</h3>
-          <button className="more" onClick={openCommunity}>
-            더보기 ›
-          </button>
-        </div>
-        {!modeState && (
-          <p className="muted">{connected ? '불러오는 중…' : '맥 브리지에 연결되면 기본 템플릿도 볼 수 있어요.'}</p>
-        )}
-        {/* Remount when templates arrive: scroll-snap would otherwise stay on the
-            first community card after the built-ins are inserted before it. */}
-        <div className="mode-row" key={builtins.length}>
-          {builtins.map((m) => (
-            <TemplateCard
-              key={m.id}
-              className="in-row"
-              author={m.author}
-              title={m.name}
-              tags={m.tags ?? [CATEGORY_LABEL[m.category]]}
-              description={m.description}
-              hasScript={!!m.script}
-              likeId={`mode:${m.id}`}
-              active={activeId === m.id}
-              onOpen={() => openMode(m.id)}
-            />
-          ))}
-          {TOP_POSTS.slice(0, 3).map((p) => (
-            <TemplateCard
-              key={p.id}
-              className="in-row"
-              author={`@${p.handle}`}
-              avatarColor={p.avatarColor}
-              title={p.title}
-              tags={p.tags}
-              description={p.description}
-              hasScript={!!p.mode.script}
-              likeId={`post:${p.id}`}
-              likes={p.likes}
-              downloads={p.downloads}
-              active={activeId === savedModeId(p)}
-              onOpen={() => openPost(p.id)}
-            />
-          ))}
-        </div>
-      </section>
-    </>
-  );
-}
-
-function Lab({ bridge }: { bridge: Bridge }) {
-  const { status, mockMotions, gestures, recording, lastSaved, samples, send, modeState, actions } = bridge;
-  const [label, setLabel] = useState('');
-  const active = modeState?.modes.find((m) => m.id === modeState.activeModeId);
-
-  return (
-    <>
-      <p className="lab-mode">
-        활성 모드 · <strong>{active?.name ?? '없음'}</strong>
-        {modeState?.dryRun && <span className="tag subtle">테스트 모드</span>}
-      </p>
-      <RingCard bridge={bridge} />
-      {status?.state === 'error' && <p className="error">{status.message}</p>}
-
-      <section className="card">
-        <div className="row">
-          <h3>센서 랩</h3>
-          <div className="seg">
-            {(['mock', 'ring'] as const).map((k) => (
-              <button key={k} className={status?.kind === k ? 'on' : ''} onClick={() => send({ type: 'source', kind: k })}>
-                {k === 'mock' ? '가상 링' : '실제 링'}
-              </button>
-            ))}
-          </div>
-        </div>
-        <SensorChart samples={samples} />
-      </section>
-
-      {status?.kind === 'mock' && (
-        <section className="card">
-          <h3>가상 동작 재생</h3>
-          <div className="chips">
-            {mockMotions.map((m) => (
-              <button key={m} className="chip" onClick={() => send({ type: 'mock.play', motion: m })}>
-                {MOTION_LABEL[m] ?? m}
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
-
-      <section className="card">
-        <h3>데이터 녹화</h3>
-        <p className="muted">제스처를 정할 때 쓸 동작 데이터를 라벨과 함께 저장합니다.</p>
-        <div className="row">
-          <input
-            placeholder="라벨 (예: 손가락 튕기기)"
-            value={label}
-            onChange={(e) => setLabel(e.target.value)}
-            disabled={!!recording}
-          />
-          {recording ? (
-            <button className="danger" onClick={() => send({ type: 'record.stop' })}>
-              정지
-            </button>
-          ) : (
-            <button className="primary" onClick={() => send({ type: 'record.start', label })}>
-              녹화
-            </button>
-          )}
-        </div>
-        {recording && <p className="muted">● 녹화 중: {recording}</p>}
-        {!recording && lastSaved && (
-          <p className="muted">
-            저장됨: {lastSaved.file} ({lastSaved.samples}개 샘플)
-          </p>
-        )}
-      </section>
-
-      <section className="card">
-        <h3>인식된 제스처</h3>
-        {gestures.length === 0 ? (
-          <p className="muted">아직 없음</p>
-        ) : (
-          <ul className="log">
-            {gestures.map((g) => (
-              <li key={g.t + g.gesture}>
-                <strong>{GESTURES[g.gesture as GestureId]?.label ?? g.gesture}</strong>
-                <time>{new Date(g.t).toLocaleTimeString()}</time>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <ActionLog entries={actions} />
-    </>
-  );
+/** Bridge errors as Sonner toasts; clears the bridge error when a toast goes away. */
+function ErrorToasts({ error, onDismiss }: { error: BridgeError | null; onDismiss: () => void }) {
+  useEffect(() => {
+    if (!error) return;
+    toast.error(error.message, {
+      id: `bridge-error-${error.id}`,
+      duration: 6000,
+      onDismiss,
+      onAutoClose: onDismiss,
+    });
+  }, [error, onDismiss]);
+  return null;
 }

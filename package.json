@@ -6,9 +6,10 @@
     "web"
   ],
   "scripts": {
-    "bridge": "npm run dev -w bridge",
+    "bridge": "npm run start -w bridge",
     "web": "npm run dev -w web",
-    "build:ring": "cargo build --release --manifest-path ring-stream/Cargo.toml"
+    "build:ring": "cargo build --release --manifest-path ring-stream/Cargo.toml",
+    "bridge:dev": "npm run dev -w bridge"
   },
   "overrides": {
     "rollup": "4.68.4"

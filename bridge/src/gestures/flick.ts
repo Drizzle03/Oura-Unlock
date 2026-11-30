@@ -35,7 +35,7 @@ export class FlickDetector implements Detector {
   private opts: FlickOptions;
 
   constructor(opts: Partial<FlickOptions> = {}) {
-    this.opts = { quietG: 0.05, fireG: 0.2, maxBurstMs: 300, preQuietMs: 300, postQuietMs: 150, ...opts };
+    this.opts = { quietG: 0.05, fireG: 0.14, maxBurstMs: 300, preQuietMs: 200, postQuietMs: 120, ...opts };
   }
 
   update(s: Sample): GestureEvent | null {

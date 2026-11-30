@@ -1,7 +1,10 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
-export const DATA_DIR = new URL('../../data/', import.meta.url).pathname;
+/** OURA_DATA_DIR points a test bridge at scratch data. */
+export const DATA_DIR = process.env.OURA_DATA_DIR
+  ? process.env.OURA_DATA_DIR.replace(/\/?$/, '/')
+  : new URL('../../data/', import.meta.url).pathname;
 
 export function readJson<T>(path: string, fallback: T): T {
   try {

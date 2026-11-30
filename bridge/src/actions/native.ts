@@ -1,48 +1,61 @@
 import { execFile } from 'node:child_process';
-import { mkdirSync, statSync } from 'node:fs';
+import { mkdirSync, renameSync, statSync } from 'node:fs';
 import { promisify } from 'node:util';
 
 const run = promisify(execFile);
 const NATIVE = new URL('../../native/', import.meta.url).pathname;
-const SOURCE = NATIVE + 'helper.swift';
-const BINARY = NATIVE + 'build/oura-helper';
 
-let building: Promise<string> | undefined;
+/** Thrown when swiftc isn't installed, so callers can stop retrying. */
+export class NoSwiftError extends Error {}
 
-function upToDate(): boolean {
+const building = new Map<string, Promise<string>>();
+
+function upToDate(source: string, binary: string): boolean {
   try {
-    return statSync(BINARY).mtimeMs >= statSync(SOURCE).mtimeMs;
+    return statSync(binary).mtimeMs >= statSync(source).mtimeMs;
   } catch {
     return false;
   }
 }
 
 /**
- * Compiles native/helper.swift on first use (a few seconds) and reuses the
- * binary afterwards. Concurrent callers share one build; a failed build is
- * retried on the next call.
+ * Compiles native/<name>.swift to native/build/<binary> on first use (a few
+ * seconds) and reuses the binary afterwards. Concurrent callers share one
+ * build; a failed build is retried on the next call.
  */
-function helper(): Promise<string> {
-  if (upToDate()) return Promise.resolve(BINARY);
-  building ??= (async () => {
+function compile(name: string, binary: string): Promise<string> {
+  const source = `${NATIVE}${name}.swift`;
+  const out = `${NATIVE}build/${binary}`;
+  if (upToDate(source, out)) return Promise.resolve(out);
+  let p = building.get(name);
+  if (p) return p;
+  p = (async () => {
     try {
       await run('/usr/bin/which', ['swiftc']);
     } catch {
-      throw new Error('swiftc가 없습니다. Xcode Command Line Tools를 설치하세요 (xcode-select --install).');
+      throw new NoSwiftError('swiftc가 없습니다. Xcode Command Line Tools를 설치하세요 (xcode-select --install).');
     }
     mkdirSync(NATIVE + 'build', { recursive: true });
-    console.log('[native] compiling helper.swift');
+    console.log(`[native] compiling ${name}.swift`);
     try {
-      await run('swiftc', ['-O', SOURCE, '-o', BINARY], { timeout: 180_000 });
+      // Build to a temp name and rename, so a running copy is never half-written.
+      await run('swiftc', ['-O', source, '-o', `${out}.tmp`], { timeout: 180_000 });
+      renameSync(`${out}.tmp`, out);
     } catch (e: any) {
       throw new Error(`네이티브 도우미 컴파일 실패: ${String(e.stderr || e.message).trim().slice(0, 300)}`);
     }
-    return BINARY;
+    return out;
   })().finally(() => {
-    building = undefined;
+    building.delete(name);
   });
-  return building;
+  building.set(name, p);
+  return p;
 }
+
+const helper = () => compile('helper', 'oura-helper');
+
+/** Path to the gesture HUD binary (native/hud.swift), compiling it if needed. */
+export const hudBinary = () => compile('hud', 'oura-hud');
 
 export async function runHelper(...args: string[]): Promise<string> {
   const bin = await helper();

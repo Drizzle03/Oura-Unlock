@@ -35,11 +35,32 @@ type LabMessage =
 
 export type OutgoingMessage = ClientMessage | LabMessage;
 
-export type AiMessage = Extract<ServerMessage, { type: 'ai.reply' | 'ai.status' | 'ai.error' }>;
+export type AiMessage = Extract<ServerMessage, { type: 'ai.reply' | 'ai.status' | 'ai.error' | 'ai.progress' | 'ai.estimate' }>;
 
 // The bridge runs on the same Mac; using the page's host lets a phone on the
-// same Wi-Fi reach it too.
-const URL = `ws://${location.hostname}:8787`;
+// same Wi-Fi reach it too. VITE_BRIDGE_URL overrides it (e.g. a test bridge).
+const URL = import.meta.env.VITE_BRIDGE_URL || `ws://${location.hostname}:8787`;
+
+/** http(s) origin of the bridge's HTTP server (same host:port as the WebSocket). */
+export const BRIDGE_ORIGIN = (() => {
+  try {
+    const u = new globalThis.URL(URL);
+    return `${u.protocol === 'wss:' ? 'https:' : 'http:'}//${u.host}`;
+  } catch {
+    return `http://${location.hostname}:8787`;
+  }
+})();
+
+/** Absolute URL for a path on the bridge's HTTP server (e.g. a preview screenshot); only same-bridge paths are accepted. */
+export const bridgeAsset = (path: string | undefined): string | undefined =>
+  path && path.startsWith('/') && !path.startsWith('//') ? `${BRIDGE_ORIGIN}${path}` : undefined;
+
+/** A mode's own screen (also served for unsaved drafts). */
+/** Pinned to the exact build when the hash is known, so a draft preview never shows the saved version (and vice versa). */
+export const pluginScreenUrl = (modeId: string, uiHash?: string) =>
+  uiHash
+    ? `${BRIDGE_ORIGIN}/plugins/${encodeURIComponent(modeId)}/h/${encodeURIComponent(uiHash)}/ui/index.html`
+    : `${BRIDGE_ORIGIN}/plugins/${encodeURIComponent(modeId)}/ui/index.html`;
 const HISTORY = 50 * 8; // ~8 s at 50 Hz
 const ACTION_LOG = 30;
 
@@ -50,6 +71,9 @@ export function useBridge() {
   const modeStateRef = useRef<ModeState | null>(null);
   const errorSeq = useRef(0);
   const aiListeners = useRef(new Set<(m: AiMessage) => void>());
+  const gestureListeners = useRef(new Set<(g: GestureEvent) => void>());
+  const sampleListeners = useRef(new Set<(s: Sample[]) => void>());
+  const actionListeners = useRef(new Set<(a: ActionLogEntry) => void>());
   const [connected, setConnected] = useState(false);
   const [status, setStatus] = useState<SourceStatus | null>(null);
   const [gestures, setGestures] = useState<GestureEvent[]>([]);
@@ -98,10 +122,12 @@ export function useBridge() {
           case 'samples': {
             const all = samples.current.concat(msg.samples);
             samples.current = all.length > HISTORY ? all.slice(-HISTORY) : all;
+            sampleListeners.current.forEach((l) => l(msg.samples as Sample[]));
             break;
           }
           case 'gesture':
             setGestures((g) => [msg, ...g].slice(0, 20));
+            gestureListeners.current.forEach((l) => l(msg as GestureEvent));
             break;
           case 'recording':
             setRecording(msg.file);
@@ -122,9 +148,12 @@ export function useBridge() {
           case 'action': {
             const { type: _type, ...entry } = msg;
             setActions((a) => [entry as ActionLogEntry, ...a].slice(0, ACTION_LOG));
+            actionListeners.current.forEach((l) => l(entry as ActionLogEntry));
             break;
           }
           case 'ai.reply':
+          case 'ai.progress':
+          case 'ai.estimate':
           case 'ai.status':
           case 'ai.error':
             aiListeners.current.forEach((l) => l(msg as AiMessage));
@@ -157,6 +186,30 @@ export function useBridge() {
     };
   }, []);
 
+  /** Subscribe to every gesture as it arrives (state batching can merge them); returns the unsubscribe function. */
+  const onGesture = useCallback((l: (g: GestureEvent) => void) => {
+    gestureListeners.current.add(l);
+    return () => {
+      gestureListeners.current.delete(l);
+    };
+  }, []);
+
+  /** Subscribe to raw sample batches as they arrive; returns the unsubscribe function. */
+  const onSamples = useCallback((l: (s: Sample[]) => void) => {
+    sampleListeners.current.add(l);
+    return () => {
+      sampleListeners.current.delete(l);
+    };
+  }, []);
+
+  /** Subscribe to every action log entry as it arrives; returns the unsubscribe function. */
+  const onAction = useCallback((l: (a: ActionLogEntry) => void) => {
+    actionListeners.current.add(l);
+    return () => {
+      actionListeners.current.delete(l);
+    };
+  }, []);
+
   return {
     connected,
     status,
@@ -173,6 +226,9 @@ export function useBridge() {
     error,
     dismissError,
     onAi,
+    onGesture,
+    onSamples,
+    onAction,
     send,
   };
 }

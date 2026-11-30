@@ -53,8 +53,13 @@ export class RingSource implements SampleSource {
   }
 
   stop(): void {
-    // SIGINT lets ring-stream switch the real-time stream off before exiting.
-    this.child?.kill('SIGINT');
+    // SIGINT lets ring-stream switch the real-time stream off before exiting. If the
+    // BLE write hangs it never exits and keeps the ring's only link busy, so force it.
+    const child = this.child;
     this.child = undefined;
+    if (!child) return;
+    child.kill('SIGINT');
+    const force = setTimeout(() => child.kill('SIGKILL'), 3000);
+    child.once('exit', () => clearTimeout(force));
   }
 }

@@ -3,6 +3,7 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import { AiBuilder } from './ai/builder.ts';
 import { createDetectors } from './gestures/index.ts';
 import { ModeEngine } from './modes/engine.ts';
+import { servePlugin } from './plugins/http.ts';
 import { Recorder } from './recorder.ts';
 import { MOCK_MOTIONS, MockSource } from './sources/mock.ts';
 import { RingSource } from './sources/ring.ts';
@@ -25,7 +26,8 @@ function broadcast(msg: unknown): void {
 }
 
 const engine = new ModeEngine(broadcast);
-const ai = new AiBuilder(() => engine.state().modes);
+// The preview screenshotter loads plugin screens from this bridge over loopback.
+const ai = new AiBuilder(() => engine.state().modes, (id) => engine.mode(id), `http://127.0.0.1:${PORT}`);
 
 function onSample(s: Sample): void {
   pending.push(s);
@@ -62,7 +64,9 @@ setInterval(() => {
   pending = [];
 }, 50);
 
-const http = createServer((_req, res) => {
+const http = createServer((req, res) => {
+  // Mode screens (ui/), AI preview screenshots and the preview harness.
+  if (servePlugin(req, res, { saved: (id) => engine.mode(id)?.uiHash, draft: (id) => ai.draftUiHash(id) })) return;
   res.writeHead(200, { 'content-type': 'text/plain' });
   res.end('oura-unlock bridge\n');
 });
@@ -70,7 +74,10 @@ const wss = new WebSocketServer({ server: http });
 
 wss.on('connection', (ws) => {
   clients.add(ws);
-  ws.on('close', () => clients.delete(ws));
+  ws.on('close', () => {
+    clients.delete(ws);
+    engine.clientClosed(ws);
+  });
   const reply = (msg: unknown) => {
     if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
   };
@@ -107,7 +114,7 @@ wss.on('connection', (ws) => {
         break;
       default:
         // AI replies and status go only to the client that asked.
-        if (!ai.handle(msg, reply)) engine.handle(msg, reply);
+        if (!ai.handle(msg, reply)) engine.handle(msg, reply, ws);
     }
   });
 });

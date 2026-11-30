@@ -94,3 +94,20 @@ export const GRANT_STATUS_LABEL: Record<GrantStatus, string> = {
 export function formatTime(t: number): string {
   return new Date(t).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
 }
+
+/** Badge colors for risk levels, grant states, and action results. */
+export const RISK_VARIANT = { low: 'success', medium: 'warning', high: 'destructive' } as const satisfies Record<Risk, string>;
+
+export const GRANT_STATUS_VARIANT = {
+  none_needed: 'success',
+  granted: 'success',
+  needed: 'warning',
+  stale: 'warning',
+} as const satisfies Record<GrantStatus, string>;
+
+export const RESULT_VARIANT = {
+  executed: 'success',
+  dry_run: 'warning',
+  blocked: 'destructive',
+  error: 'destructive',
+} as const satisfies Record<ActionResult, string>;

@@ -168,7 +168,14 @@ export function validateMode(input: unknown): { mode: Mode } | { error: string }
     });
 
     const code = script(v.script, permissions);
-    if (bindings.length === 0 && !code) throw new Invalid('제스처 연결이나 스크립트가 하나 이상 있어야 합니다.');
+    // The bridge computes uiHash (and refuses to save one it has no build for); here only its shape is checked.
+    let uiHash: string | undefined;
+    if (v.uiHash !== undefined && v.uiHash !== null && v.uiHash !== '') {
+      if (typeof v.uiHash !== 'string' || !/^[a-f0-9]{64}$/.test(v.uiHash)) throw new Invalid('화면(uiHash) 값이 올바르지 않습니다.');
+      uiHash = v.uiHash;
+    }
+    const uiTitle = uiHash ? str(v.uiTitle, '화면 버튼 이름', 40) : '';
+    if (bindings.length === 0 && !code && !uiHash) throw new Invalid('제스처 연결이나 스크립트가 하나 이상 있어야 합니다.');
     const tagList = tags(v.tags);
 
     const mode: Mode = {
@@ -183,6 +190,10 @@ export function validateMode(input: unknown): { mode: Mode } | { error: string }
     };
     if (code) mode.script = code;
     if (tagList.length) mode.tags = tagList;
+    if (uiHash) {
+      mode.uiHash = uiHash;
+      mode.uiTitle = uiTitle || `${mode.name} 열기`.slice(0, 40);
+    }
     return { mode };
   } catch (e) {
     if (e instanceof Invalid) return { error: e.message };

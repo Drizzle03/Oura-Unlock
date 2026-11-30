@@ -97,7 +97,36 @@ export interface Mode {
    */
   script?: string;
   tags?: string[];
+  /**
+   * Set when the mode ships its own screen (an AI-built game, player, etc.),
+   * served by the bridge at `http://<bridge-host>:8787/plugins/<mode id>/ui/index.html`
+   * and shown in a sandboxed iframe (see PLUGIN_UI_API). The value is a content
+   * hash of the ui/ folder, computed by the bridge; it is part of the grant hash.
+   */
+  uiHash?: string;
+  /** Button label for opening the mode's screen, e.g. "레이싱 게임 열기". */
+  uiTitle?: string;
 }
+
+/**
+ * postMessage API between the app (parent) and a mode's sandboxed screen
+ * (iframe, sandbox="allow-scripts", no same-origin). The screen cannot reach
+ * the bridge, the network or the Mac; it only receives ring data.
+ *
+ * parent -> screen:
+ *   { type: 'oura.init', mode: { id, name }, dryRun: boolean }
+ *   { type: 'oura.samples', samples: { t, x, y, z }[] }   // ~every 50 ms, ~50 Hz raw counts
+ *   { type: 'oura.gesture', gesture: GestureId, t }
+ *   { type: 'oura.action', action: Action, label, result, t } // what the mode did (or would do in dry-run)
+ * screen -> parent:
+ *   { type: 'oura.ready' }
+ *   { type: 'oura.close' }                                  // ask the app to close the screen
+ *
+ * A keyboard-driven screen should treat 'oura.action' key actions as key
+ * presses (in dry-run the Mac gets no real key, so this is the only input), and
+ * may also listen to real keydown events when dryRun is false.
+ */
+export const PLUGIN_UI_API = 'see comment above PLUGIN_UI_API in shared/protocol.ts';
 
 /**
  * The only API a mode script sees (globals; no require/import, no fs/net).
@@ -108,7 +137,7 @@ export interface Mode {
 export const SCRIPT_API = `
 // Gestures detected by the bridge (ids: ${'tilt_left | tilt_right | flick | shake'})
 ring.on(gesture: GestureId, handler: () => void): void
-// Raw accelerometer samples, ~50 Hz, raw counts (about 4096 per 1 g; provisional)
+// Raw accelerometer samples, ~50 Hz, raw counts (about 1024 per 1 g, measured on Ring 5)
 ring.onSample(handler: (s: { t: number; x: number; y: number; z: number }) => void): void
 
 actions.key(key: KeyName, modifiers?: Modifier[], label?: string): void        // permission: keyboard
@@ -161,6 +190,13 @@ export interface ModeState {
   activeModeId: string | null;
   grants: Grant[];
   dryRun: boolean;
+  /** Show the on-screen gesture HUD on the Mac (floats above every app). */
+  overlay: boolean;
+  /**
+   * Set while a web screen (game, demo slides) consumes gestures itself: the
+   * bridge still detects and broadcasts gestures but runs no mode actions.
+   */
+  actionsSuspended: boolean;
   system: SystemStatus;
 }
 
@@ -176,8 +212,41 @@ export interface AiReply {
   draft?: Mode;
 }
 
+/** One step of the AI developer's work, streamed like Claude Code's transcript. */
+export interface AiProgress {
+  conversationId: string;
+  /** Stable per step so 'running' can be updated to 'done'/'error'. */
+  stepId: string;
+  kind: 'thinking' | 'text' | 'read' | 'write' | 'edit' | 'search' | 'check' | 'fix' | 'preview';
+  /** Short Korean line, e.g. "ui/index.html 작성", "모드 검증". */
+  title: string;
+  /** Optional detail: file path, line counts ("+120줄"), validator message, or streamed assistant text. */
+  detail?: string;
+  /**
+   * kind 'preview': screenshot of the screen being built, as a path on the bridge
+   * HTTP server (e.g. "/plugins/<id>/.previews/3.png"); prefix with the bridge origin.
+   */
+  image?: string;
+  status: 'running' | 'done' | 'error';
+  t: number;
+}
+
+/** Rough time estimate for the running AI turn; re-sent whenever it changes. */
+export interface AiEstimate {
+  conversationId: string;
+  /** Current phase, Korean, e.g. "계획 중", "화면 만드는 중", "검증 중". */
+  phase: string;
+  /** 0..1 best-effort overall progress. */
+  progress: number;
+  /** Estimated seconds remaining; null while unknown. */
+  remainingSeconds: number | null;
+  elapsedSeconds: number;
+}
+
 export type ServerMessage =
   | ({ type: 'modes' } & ModeState)
+  | ({ type: 'ai.progress' } & AiProgress)
+  | ({ type: 'ai.estimate' } & AiEstimate)
   | ({ type: 'ai.reply' } & AiReply)
   | { type: 'ai.status'; conversationId: string; state: 'thinking' | 'idle' }
   | { type: 'ai.error'; conversationId: string; message: string }
@@ -195,6 +264,9 @@ export type ClientMessage =
   | { type: 'mode.save'; mode: Mode }
   | { type: 'mode.delete'; id: string }
   | { type: 'settings.dryRun'; value: boolean }
+  | { type: 'settings.overlay'; value: boolean }
+  /** Sent by a web screen that handles gestures itself; auto-cleared when that client disconnects. */
+  | { type: 'actions.suspend'; value: boolean }
   /** Run the binding for `gesture` in the active mode as if the gesture fired. */
   | { type: 'action.test'; gesture: GestureId }
   | { type: 'system.check' }
