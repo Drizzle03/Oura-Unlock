@@ -70,7 +70,43 @@ const http = createServer((req, res) => {
   res.writeHead(200, { 'content-type': 'text/plain' });
   res.end('oura-unlock bridge\n');
 });
-const wss = new WebSocketServer({ server: http });
+// Browsers always send Origin. Only the app itself may drive the bridge: served
+// from this Mac / the local network, or the public deployment. Without this any
+// website the user visits could connect to ws://localhost:8787 and run modes or AI.
+const EXTRA_ORIGINS = (process.env.OURA_ALLOWED_ORIGINS ?? 'https://oura-unlock.vercel.app')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
+function originAllowed(origin: string | undefined): boolean {
+  if (!origin) return true; // non-browser clients (CLI tests); browsers can't omit it
+  if (EXTRA_ORIGINS.includes(origin)) return true;
+  let host: string;
+  try {
+    const u = new URL(origin);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+    host = u.hostname;
+  } catch {
+    return false;
+  }
+  return (
+    host === 'localhost' ||
+    host === '127.0.0.1' ||
+    host === '[::1]' ||
+    host.endsWith('.local') ||
+    /^10\.\d+\.\d+\.\d+$/.test(host) ||
+    /^192\.168\.\d+\.\d+$/.test(host) ||
+    /^172\.(1[6-9]|2\d|3[01])\.\d+\.\d+$/.test(host) ||
+    /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+$/.test(host)
+  );
+}
+const wss = new WebSocketServer({
+  server: http,
+  verifyClient: ({ origin }: { origin?: string }) => {
+    const ok = originAllowed(origin);
+    if (!ok) console.warn(`[bridge] refused WebSocket from origin ${origin}`);
+    return ok;
+  },
+});
 
 wss.on('connection', (ws) => {
   clients.add(ws);
