@@ -6,9 +6,13 @@
  *   pitch ≈ atan2(-x, sqrt(y² + z²))
  * Which axis is "left/right" on the real ring is unknown, so the steering axis
  * and its sign are settings, and "보정" stores the neutral pose as an offset.
+ * Once the Sensor Lab calibration exists (gestureConfig.tilt.ref), roll comes
+ * from it instead — the same angle the bridge's tilt gestures use, already
+ * zero in the user's resting pose — and the roll offset is ignored.
  */
 import type { RefObject } from 'react';
-import type { Sample } from '../bridge';
+import { calibratedRoll } from '../../../shared/tilt.ts';
+import type { GestureConfig, Sample } from '../bridge';
 import { store } from './common';
 
 export interface TiltSettings {
@@ -53,7 +57,17 @@ export class TiltReader {
   private lastSampleAt = 0;
   private calib: { until: number; n: number; roll: number; pitch: number; done: (ok: boolean) => void } | null = null;
 
-  constructor(private samples: RefObject<Sample[]>) {}
+  private labRoll = 0;
+
+  constructor(
+    private samples: RefObject<Sample[]>,
+    private lab?: RefObject<GestureConfig | null>,
+  ) {}
+
+  /** The Sensor Lab calibration is in use for roll. */
+  get labCalibrated() {
+    return !!this.lab?.current?.tilt.ref;
+  }
 
   /** Consume new samples; call once per animation frame. */
   update(now = performance.now()) {
@@ -77,7 +91,13 @@ export class TiltReader {
         } else c.done(false);
       }
     }
-    this.roll = this.primed ? wrap(rawRoll - this.settings.offsetRoll) : 0;
+    const lab = this.lab?.current?.tilt;
+    if (lab?.ref) {
+      // Keep the last angle while the wrist is bent too far to read roll.
+      const r = calibratedRoll(this.g, lab.ref);
+      if (r !== null) this.labRoll = lab.invert ? -r : r;
+      this.roll = this.primed ? this.labRoll : 0;
+    } else this.roll = this.primed ? wrap(rawRoll - this.settings.offsetRoll) : 0;
     this.pitch = this.primed ? rawPitch - this.settings.offsetPitch : 0;
     const a = (this.settings.axis === 'roll' ? this.roll : this.pitch) * (this.settings.invert ? -1 : 1);
     this.angle = this.live ? a : 0;

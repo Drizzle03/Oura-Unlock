@@ -421,7 +421,7 @@ function HowSlide() {
 function LiveSlide({ bridge, openGame, lastGesture }: SlideProps) {
   const { status, connected } = bridge;
   const tiltRef = useRef<TiltReader | null>(null);
-  if (!tiltRef.current) tiltRef.current = new TiltReader(bridge.samples);
+  if (!tiltRef.current) tiltRef.current = new TiltReader(bridge.samples, bridge.gestureConfigRef);
   const dial = useRef<HTMLDivElement>(null);
   const deg = useRef<HTMLSpanElement>(null);
   useEffect(() => {

@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { IconLoadingCircle } from '@central-icons-react/round-outlined-radius-3-stroke-1.5';
 import { GESTURES, type GestureId, type HealthEvent, type HealthKind, type HealthSnapshot } from '../../../shared/protocol.ts';
-import type { Bridge } from '../bridge';
+import type { Bridge, CalibrationStep } from '../bridge';
 import { ActionLog } from '../ActionLog';
 import { useProfile } from '../local';
 import { useApp } from '../nav';
@@ -119,36 +119,88 @@ function RingConnectPanel({ bridge }: { bridge: Bridge }) {
   );
 }
 
-/** Two-step tilt calibration + flick/shake sensitivity for the real ring. */
+const GAUGE_DEG = 60;
+
+/** Live tilt angle from the bridge's detector, with the fire thresholds marked. */
+function TiltGauge({ bridge, fireDeg }: { bridge: Bridge; fireDeg: number }) {
+  const { onSamples, rollRef, onGesture } = bridge;
+  const [roll, setRoll] = useState<number | null>(null);
+  const [fired, setFired] = useState<'left' | 'right' | null>(null);
+  useEffect(() => onSamples(() => setRoll(rollRef.current)), [onSamples, rollRef]);
+  useEffect(
+    () =>
+      onGesture((g) => {
+        if (g.gesture === 'tilt_left' || g.gesture === 'tilt_right') setFired(g.gesture === 'tilt_left' ? 'left' : 'right');
+      }),
+    [onGesture],
+  );
+  useEffect(() => {
+    if (!fired) return;
+    const t = window.setTimeout(() => setFired(null), 900);
+    return () => clearTimeout(t);
+  }, [fired]);
+  const pos = (deg: number) => `${50 + (Math.max(-GAUGE_DEG, Math.min(GAUGE_DEG, deg)) / GAUGE_DEG) * 50}%`;
+  const over = roll !== null && Math.abs(roll) >= fireDeg;
+  return (
+    <div className="flex flex-col gap-1.5" aria-label="현재 기울기">
+      <div className="relative h-8 overflow-hidden rounded-full bg-surface-raised">
+        {/* Fire zones beyond ±fireDeg. */}
+        <span className={cn('absolute inset-y-0 left-0 transition-colors', fired === 'left' ? 'bg-mint/40' : 'bg-white/[0.04]')} style={{ width: pos(-fireDeg) }} />
+        <span className={cn('absolute inset-y-0 right-0 transition-colors', fired === 'right' ? 'bg-mint/40' : 'bg-white/[0.04]')} style={{ left: pos(fireDeg) }} />
+        <span className="absolute inset-y-1 w-px bg-white/20" style={{ left: '50%' }} />
+        {roll !== null && (
+          <span
+            className={cn('absolute top-1 bottom-1 w-1.5 -translate-x-1/2 rounded-full transition-[left] duration-75', over ? 'bg-mint' : 'bg-white/70')}
+            style={{ left: pos(roll) }}
+          />
+        )}
+      </div>
+      <span className="flex justify-between text-body-sm text-faint tabular-nums">
+        <span>← 왼쪽 {fireDeg}°</span>
+        <span className="text-sub">{roll === null ? '–' : `${roll > 0 ? '+' : ''}${Math.round(roll)}°`}</span>
+        <span>오른쪽 {fireDeg}° →</span>
+      </span>
+    </div>
+  );
+}
+
+const CAL_STEPS: { step: CalibrationStep; text: string }[] = [
+  { step: 'neutral', text: '1. 링 낀 손을 평소처럼 편하게 두고 누르세요' },
+  { step: 'right', text: '2. 손목을 오른쪽으로 편하게 끝까지 돌린 채로 누르세요' },
+  { step: 'left', text: '3. 이번엔 왼쪽으로 끝까지 돌린 채로 누르세요' },
+];
+
+/** Three-step tilt calibration, tilt/flick/shake sensitivity and a live tilt gauge for the real ring. */
 function GestureCalibrationCard({ bridge }: { bridge: Bridge }) {
   const { gestureConfig: cfg, calibration: cal, send, connected, status } = bridge;
-  const [step, setStep] = useState<0 | 1 | 2>(0);
+  const [done, setDone] = useState(0);
   const measuring = cal?.state === 'measuring';
   useEffect(() => {
-    if (cal?.state === 'done') setStep(cal.step === 'neutral' ? 1 : 2);
+    if (cal?.state === 'done') setDone(CAL_STEPS.findIndex((s) => s.step === cal.step) + 1);
   }, [cal]);
   if (!cfg) return null;
   const live = status?.state === 'streaming';
-  const slider = (label: string, hint: string, value: number, min: number, max: number, stepV: number, key: 'flickG' | 'shakeG', invertFeel: boolean) => (
+  const ref = cfg.tilt.ref;
+  const slider = (label: string, value: string, num: number, min: number, max: number, stepV: number, patch: (v: number) => object, ends: [string, string]) => (
     <label className="flex flex-col gap-1.5">
       <span className="flex items-center justify-between text-label-md">
         {label}
-        <span className="text-body-sm text-tertiary tabular-nums">{value.toFixed(2)} g</span>
+        <span className="text-body-sm text-tertiary tabular-nums">{value}</span>
       </span>
       <input
         type="range"
         min={min}
         max={max}
         step={stepV}
-        value={value}
+        value={num}
         disabled={!connected}
-        onChange={(e) => send({ type: 'gestures.config', config: { [key]: Number(e.target.value) } })}
+        onChange={(e) => send({ type: 'gestures.config', config: patch(Number(e.target.value)) })}
         className="accent-[var(--color-mint,#94bbb6)]"
         aria-label={label}
       />
       <span className="flex justify-between text-body-sm text-faint">
-        <span>{invertFeel ? '예민하게' : '쉽게 인식'}</span>
-        <span>{hint}</span>
+        <span>{ends[0]}</span>
+        <span>{ends[1]}</span>
       </span>
     </label>
   );
@@ -157,35 +209,52 @@ function GestureCalibrationCard({ bridge }: { bridge: Bridge }) {
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-title-sm">제스처 보정</h2>
         <span className="text-body-sm text-tertiary">
-          기울기 축 {cfg.tilt.sideAxis.toUpperCase()}/{cfg.tilt.upAxis.toUpperCase()}
-          {cfg.tilt.invert ? ' · 방향 반전' : ''}
+          {ref ? `보정됨 · 오른쪽 ${Math.round(ref.rightDeg)}°${ref.leftDeg ? ` / 왼쪽 ${ref.leftDeg}°` : ''}` : '보정 전 (기본값)'}
+          {cfg.tilt.invert ? ' · 좌우 반전' : ''}
         </span>
       </div>
+      <TiltGauge bridge={bridge} fireDeg={cfg.tilt.fireDeg} />
       <ol className="flex flex-col gap-2 text-body-md">
-        <li className={cn('flex items-center justify-between gap-3 rounded-lg px-4 py-3', step >= 1 ? 'bg-brand-subtle' : 'bg-surface-raised')}>
-          <span>1. 링 낀 손을 평소처럼 편하게 두고 누르세요 (2초)</span>
-          <Btn size="sm" variant={step >= 1 ? 'secondary' : 'primary'} disabled={!connected || !live || measuring} onClick={() => send({ type: 'gestures.calibrate', step: 'neutral' })}>
-            {measuring && cal?.step === 'neutral' ? '측정 중…' : step >= 1 ? '다시' : '측정'}
-          </Btn>
-        </li>
-        <li className={cn('flex items-center justify-between gap-3 rounded-lg px-4 py-3', step >= 2 ? 'bg-brand-subtle' : 'bg-surface-raised', step < 1 && 'opacity-50')}>
-          <span>2. 손을 오른쪽으로 크게 기울인 채로 누르세요 (2초)</span>
-          <Btn size="sm" variant={step >= 2 ? 'secondary' : 'primary'} disabled={!connected || !live || measuring || step < 1} onClick={() => send({ type: 'gestures.calibrate', step: 'right' })}>
-            {measuring && cal?.step === 'right' ? '측정 중…' : step >= 2 ? '다시' : '측정'}
-          </Btn>
-        </li>
+        {CAL_STEPS.map(({ step, text }, i) => (
+          <li key={step} className={cn('flex items-center justify-between gap-3 rounded-lg px-4 py-3', done > i ? 'bg-brand-subtle' : 'bg-surface-raised', done < i && 'opacity-50')}>
+            <span className="break-keep">
+              {text} <span className="text-tertiary">(2초)</span>
+            </span>
+            <Btn size="sm" variant={done > i ? 'secondary' : 'primary'} disabled={!connected || !live || measuring || done < i} onClick={() => send({ type: 'gestures.calibrate', step })}>
+              {measuring && cal?.step === step ? '측정 중…' : done > i ? '다시' : '측정'}
+            </Btn>
+          </li>
+        ))}
       </ol>
       {!live && <p className="text-body-sm text-tertiary">실제 링이 연결되면 보정할 수 있어요.</p>}
       {cal?.state === 'error' && <p className="text-body-sm text-destructive-foreground" role="alert">{cal.message}</p>}
-      {step === 2 && cal?.state === 'done' && <p className="text-body-sm text-mint">보정 완료! 이제 오른쪽·왼쪽으로 기울여서 확인해 보세요.</p>}
-      <div className="flex items-center justify-between gap-3 text-body-md">
-        <span>좌우가 반대로 인식돼요</span>
-        <Btn size="sm" variant="secondary" disabled={!connected} onClick={() => send({ type: 'gestures.config', config: { tilt: { invert: !cfg.tilt.invert } } })}>
-          좌우 바꾸기
-        </Btn>
+      {done === 2 && cal?.state === 'done' && <p className="text-body-sm text-mint">오른쪽 보정 완료! 왼쪽도 측정하면 좌우 차이까지 맞춰져요.</p>}
+      {done === 3 && cal?.state === 'done' && <p className="text-body-sm text-mint">보정 완료! 위 막대를 보면서 좌우로 기울여 확인해 보세요.</p>}
+      {slider(
+        '기울기 민감도',
+        `${cfg.tilt.fireDeg}° 기울이면 인식`,
+        cfg.tilt.fireDeg,
+        8,
+        45,
+        1,
+        (v) => ({ tilt: { fireDeg: v } }),
+        ['예민하게', '크게 기울여야 인식'],
+      )}
+      <div className="flex flex-wrap items-center justify-between gap-3 text-body-md">
+        <span className="text-body-sm text-tertiary break-keep">링이 손가락에서 돌아가면 다시 보정해 주세요.</span>
+        <span className="flex gap-2">
+          <Btn size="sm" variant="secondary" disabled={!connected} onClick={() => send({ type: 'gestures.config', config: { tilt: { invert: !cfg.tilt.invert } } })}>
+            좌우 바꾸기
+          </Btn>
+          {ref && (
+            <Btn size="sm" variant="ghost" disabled={!connected} onClick={() => send({ type: 'gestures.config', config: { tilt: { ref: null } } })}>
+              보정 초기화
+            </Btn>
+          )}
+        </span>
       </div>
-      {slider('튕기기 민감도', '둔하게', cfg.flickG, 0.06, 0.6, 0.01, 'flickG', true)}
-      {slider('흔들기 민감도', '세게 흔들어야 인식', cfg.shakeG, 0.2, 1.5, 0.05, 'shakeG', false)}
+      {slider('튕기기 민감도', `${cfg.flickG.toFixed(2)} g`, cfg.flickG, 0.06, 0.6, 0.01, (v) => ({ flickG: v }), ['예민하게', '둔하게'])}
+      {slider('흔들기 민감도', `${cfg.shakeG.toFixed(2)} g`, cfg.shakeG, 0.2, 1.5, 0.05, (v) => ({ shakeG: v }), ['쉽게 인식', '세게 흔들어야 인식'])}
     </section>
   );
 }

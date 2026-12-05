@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { AiBuilder } from './ai/builder.ts';
 import { createDetectors } from './gestures/index.ts';
+import { TiltHoldDetector } from './gestures/tilt.ts';
 import { TiltCalibrator, loadGestureConfig, mergeGestureConfig, saveGestureConfig } from './gestures/config.ts';
 import { HealthStore } from './health/store.ts';
 import { ModeEngine } from './modes/engine.ts';
@@ -87,7 +88,9 @@ function useSource(kind: SourceKind): void {
 // Samples arrive at ~50 Hz; batch them so the browser repaints at ~20 fps.
 setInterval(() => {
   if (pending.length === 0) return;
-  broadcast({ type: 'samples', samples: pending });
+  // `roll`: the tilt detector's current angle (degrees, right positive) for the Lab gauge.
+  const roll = detectors.find((d): d is TiltHoldDetector => d instanceof TiltHoldDetector)?.roll;
+  broadcast({ type: 'samples', samples: pending, roll: roll == null ? null : Math.round(roll * 10) / 10 });
   pending = [];
 }, 50);
 
@@ -181,8 +184,8 @@ wss.on('connection', (ws) => {
         applyGestureConfig(mergeGestureConfig(gestureConfig, msg.config));
         break;
       case 'gestures.calibrate': {
-        // Two steps from the Lab: 'neutral' (hand at rest), then 'right' (held tilted right).
-        const step = msg.step === 'right' ? 'right' : 'neutral';
+        // Three steps from the Lab: 'neutral' (hand at rest), 'right', then 'left' (each held tilted).
+        const step: 'neutral' | 'right' | 'left' = msg.step === 'right' || msg.step === 'left' ? msg.step : 'neutral';
         const reply = (m: object) => ws.readyState === ws.OPEN && ws.send(JSON.stringify({ type: 'gestures.calibration', step, ...m }));
         reply({ state: 'measuring' });
         calibrator
@@ -192,7 +195,7 @@ wss.on('connection', (ws) => {
               calibrator.setNeutral(v);
               reply({ state: 'done' });
             } else {
-              const tilt = calibrator.solve(v);
+              const tilt = step === 'right' ? calibrator.solveRight(v, gestureConfig.tilt) : calibrator.solveLeft(v, gestureConfig.tilt);
               applyGestureConfig({ ...gestureConfig, tilt });
               reply({ state: 'done', tilt });
             }

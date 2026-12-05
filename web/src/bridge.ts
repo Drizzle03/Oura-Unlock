@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ActionLogEntry, ClientMessage, HealthEvent, HealthSnapshot, ModeState, PermissionId, ServerMessage } from '../../shared/protocol.ts';
+import type { TiltRef } from '../../shared/tilt.ts';
 
 export interface Sample {
   t: number;
@@ -41,16 +42,17 @@ type LabMessage =
   | { type: 'record.start'; label: string }
   | { type: 'record.stop' }
   | { type: 'gestures.config'; config: Partial<Omit<GestureConfig, 'tilt'>> & { tilt?: Partial<GestureConfig['tilt']> } }
-  | { type: 'gestures.calibrate'; step: 'neutral' | 'right' };
+  | { type: 'gestures.calibrate'; step: CalibrationStep };
 
 /** Per-ring gesture tuning kept by the bridge (Lab-only, outside the shared contract). */
 export interface GestureConfig {
-  tilt: { sideAxis: 'x' | 'y' | 'z'; upAxis: 'x' | 'y' | 'z'; invert: boolean; fireDeg: number };
+  tilt: { sideAxis: 'x' | 'y' | 'z'; upAxis: 'x' | 'y' | 'z'; invert: boolean; fireDeg: number; ref?: TiltRef | null };
   flickG: number;
   shakeG: number;
 }
+export type CalibrationStep = 'neutral' | 'right' | 'left';
 export interface CalibrationState {
-  step: 'neutral' | 'right';
+  step: CalibrationStep;
   state: 'measuring' | 'done' | 'error';
   message?: string;
 }
@@ -116,6 +118,10 @@ export function useBridge() {
   /** Recent health events, oldest first (not state: read on demand). */
   const healthEvents = useRef<HealthEvent[]>([]);
   const healthRef = useRef<HealthSnapshot>(EMPTY_HEALTH);
+  /** The bridge's tilt angle (degrees, right positive; null = unknown), updated with each sample batch. */
+  const rollRef = useRef<number | null>(null);
+  /** Current gesture config as a ref, for per-frame readers (TiltReader). */
+  const gestureConfigRef = useRef<GestureConfig | null>(null);
   const [connected, setConnected] = useState(false);
   const [status, setStatus] = useState<SourceStatus | null>(null);
   const [gestures, setGestures] = useState<GestureEvent[]>([]);
@@ -134,7 +140,11 @@ export function useBridge() {
   const [staleGrants, setStaleGrants] = useState<Record<string, number>>({});
   /** Latest health ingredient of each kind + device + source, kept current by 'health' events. */
   const [health, setHealthRaw] = useState<HealthSnapshot>(EMPTY_HEALTH);
-  const [gestureConfig, setGestureConfig] = useState<GestureConfig | null>(null);
+  const [gestureConfig, setGestureConfigRaw] = useState<GestureConfig | null>(null);
+  const setGestureConfig = (c: GestureConfig) => {
+    gestureConfigRef.current = c;
+    setGestureConfigRaw(c);
+  };
   const [calibration, setCalibration] = useState<CalibrationState | null>(null);
   const setHealth = (h: HealthSnapshot) => {
     healthRef.current = h;
@@ -179,6 +189,7 @@ export function useBridge() {
           case 'samples': {
             const all = samples.current.concat(msg.samples);
             samples.current = all.length > HISTORY ? all.slice(-HISTORY) : all;
+            rollRef.current = typeof msg.roll === 'number' ? msg.roll : null;
             sampleListeners.current.forEach((l) => l(msg.samples as Sample[]));
             break;
           }
@@ -317,6 +328,8 @@ export function useBridge() {
     healthEvents,
     onHealth,
     gestureConfig,
+    gestureConfigRef,
+    rollRef,
     calibration,
     send,
   };

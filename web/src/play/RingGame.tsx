@@ -24,7 +24,7 @@ export function RingGame({ bridge, onClose }: { bridge: Bridge; onClose: () => v
   const synthRef = useRef<Synth>(null as unknown as Synth);
   if (!synthRef.current) synthRef.current = new Synth();
   const tiltRef = useRef<TiltReader>(null as unknown as TiltReader);
-  if (!tiltRef.current) tiltRef.current = new TiltReader(bridge.samples);
+  if (!tiltRef.current) tiltRef.current = new TiltReader(bridge.samples, bridge.gestureConfigRef);
   const input = useRef({ left: false, right: false, keySteer: 0, touch: null as null | { id: number; x0: number; t0: number; steer: number; moved: boolean }, source: 'keys' as Source, steer: 0, lastT: 0 });
   const [phase, setPhase] = useState<Phase>('title');
   const [result, setResult] = useState<RoundResult | null>(null);
@@ -445,6 +445,7 @@ function TiltSettingsPanel({ tilt, onClose }: { tilt: TiltReader; onClose: () =>
           <IconTarget2 className="size-4" />
           {calib === 'busy' ? '1초간 가만히…' : '보정 (지금 자세를 가운데로)'}
         </button>
+        {tilt.labCalibrated && s.axis === 'roll' && <p className="text-xs text-white/45">좌우는 센서 랩 보정을 쓰고 있어요.</p>}
         {calib === 'ok' && <p className="text-xs text-teal">보정했어요. 기준 {s.offsetRoll.toFixed(0)}° / {s.offsetPitch.toFixed(0)}°</p>}
         {calib === 'fail' && <p className="text-xs text-destructive-foreground">링 샘플이 없어서 보정하지 못했어요.</p>}
       </div>
