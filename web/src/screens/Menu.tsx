@@ -129,7 +129,6 @@ export function MenuPanel({ open, onClose }: { open: boolean; onClose: () => voi
         ) : (
           <p className="py-3 text-body-md text-tertiary">아직 대화가 없어요</p>
         )}
-        {bridge.modeState?.dryRun && <p className="pt-6 text-body-sm text-tertiary">테스트 모드 · 실제 입력은 보내지 않아요</p>}
       </div>
 
       <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-[140px] bg-[linear-gradient(to_bottom,rgb(0_0_0/0),#000_50%,#000)]" />

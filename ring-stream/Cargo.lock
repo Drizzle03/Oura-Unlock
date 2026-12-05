@@ -637,6 +637,7 @@ dependencies = [
  "hex",
  "oura-link",
  "oura-protocol",
+ "serde_json",
  "tokio",
  "uuid",
 ]

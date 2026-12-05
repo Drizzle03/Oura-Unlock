@@ -9,6 +9,8 @@ export interface TiltOptions {
   fireDeg: number;
   neutralDeg: number;
   holdMs: number;
+  /** Flip left/right (set by calibration when the ring's axis points the other way). */
+  invert: boolean;
 }
 
 /**
@@ -28,7 +30,7 @@ export class TiltHoldDetector implements Detector {
   private opts: TiltOptions;
 
   constructor(opts: Partial<TiltOptions> = {}) {
-    this.opts = { sideAxis: 'y', upAxis: 'z', fireDeg: 25, neutralDeg: 10, holdMs: 200, ...opts };
+    this.opts = { sideAxis: 'y', upAxis: 'z', fireDeg: 25, neutralDeg: 10, holdMs: 200, invert: false, ...opts };
   }
 
   update(s: Sample): GestureEvent | null {
@@ -39,8 +41,8 @@ export class TiltHoldDetector implements Detector {
     this.gravity.y += a * (s.y - this.gravity.y);
     this.gravity.z += a * (s.z - this.gravity.z);
 
-    const roll =
-      (Math.atan2(this.gravity[this.opts.sideAxis], this.gravity[this.opts.upAxis]) * 180) / Math.PI;
+    const raw = (Math.atan2(this.gravity[this.opts.sideAxis], this.gravity[this.opts.upAxis]) * 180) / Math.PI;
+    const roll = this.opts.invert ? -raw : raw;
 
     if (Math.abs(roll) < this.opts.neutralDeg) {
       this.armed = true;

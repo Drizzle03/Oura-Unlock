@@ -118,6 +118,8 @@ export interface Mode {
  *   { type: 'oura.samples', samples: { t, x, y, z }[] }   // ~every 50 ms, ~50 Hz raw counts
  *   { type: 'oura.gesture', gesture: GestureId, t }
  *   { type: 'oura.action', action: Action, label, result, t } // what the mode did (or would do in dry-run)
+ *   { type: 'oura.health', event: HealthEvent }             // near-real-time health ingredient (~15–45 s behind)
+ *   { type: 'oura.healthSnapshot', snapshot: HealthSnapshot } // sent right after oura.init and on reconnect
  * screen -> parent:
  *   { type: 'oura.ready' }
  *   { type: 'oura.close' }                                  // ask the app to close the screen
@@ -139,6 +141,11 @@ export const SCRIPT_API = `
 ring.on(gesture: GestureId, handler: () => void): void
 // Raw accelerometer samples, ~50 Hz, raw counts (about 1024 per 1 g, measured on Ring 5)
 ring.onSample(handler: (s: { t: number; x: number; y: number; z: number }) => void): void
+// Health ingredients (near-real-time, ~15–45 s behind; see HealthEvent in the docs):
+//   kinds: 'heart' {bpm, ibiMs} | 'hrv' {rmssdMs, bpm} | 'skinTemp' {celsius} | 'motion' {intensity, seconds, orientation}
+//          'wear' {worn} | 'spo2Raw' {r, perfusion} | 'activity' {met} | 'steps' {} | 'battery' {percent}
+ring.onHealth(kind: HealthKind | '*', handler: (e: HealthEvent) => void): void
+ring.health(): Partial<Record<HealthKind, HealthEvent>>   // latest value of each kind (may be empty)
 
 actions.key(key: KeyName, modifiers?: Modifier[], label?: string): void        // permission: keyboard
 actions.media(command: MediaCommand, label?: string): void                      // permission: media
@@ -180,6 +187,49 @@ export interface ActionLogEntry {
 export interface SystemStatus {
   /** null = not checked yet. */
   accessibility: boolean | null;
+}
+
+// ── Health ingredients ─────────────────────────────────────────────────────
+//
+// Read from the ring's history buffer WITHOUT acknowledging it (the official app
+// still gets everything). Near-real-time: each event arrives ~15–45 s after the
+// ring measured it, except battery (polled) and hrv (5-minute averages).
+// `t` is the measurement time in ms since epoch (estimated from the ring clock).
+
+export type HealthKind = 'heart' | 'hrv' | 'skinTemp' | 'motion' | 'wear' | 'spo2Raw' | 'activity' | 'steps' | 'battery';
+
+export type HealthEvent =
+  /** One heartbeat (implausible beats already dropped). ~20 s delay. */
+  | { kind: 'heart'; t: number; bpm: number; ibiMs: number }
+  /** 5-minute average heart-rate variability. */
+  | { kind: 'hrv'; t: number; rmssdMs: number; bpm: number }
+  /** Skin temperature at the finger. Rises for a few minutes after putting the ring on. */
+  | { kind: 'skinTemp'; t: number; celsius: number }
+  /** Motion summary over `seconds`; intensity derived from the ring's own counters. */
+  | { kind: 'motion'; t: number; intensity: 'still' | 'low' | 'high'; seconds: number; orientation: number }
+  /** Ring put on / taken off, as the ring reports it. */
+  | { kind: 'wear'; t: number; worn: boolean; text?: string }
+  /** Raw optical SpO2 inputs (R ratio, perfusion index); converting to % needs calibration. Mostly at night. */
+  | { kind: 'spo2Raw'; t: number; r: number; perfusion: number }
+  /** Activity level in MET (1 ≈ resting). */
+  | { kind: 'activity'; t: number; met: number }
+  /** The ring detected a walking/gait window (~30 s). Exact step counts need Oura's model. */
+  | { kind: 'steps'; t: number }
+  /** Battery level, polled every few minutes. */
+  | { kind: 'battery'; t: number; percent: number };
+
+export interface RingDevice {
+  model: string;
+  firmware: string;
+  serial: string;
+}
+
+export interface HealthSnapshot {
+  /** Where health data comes from right now (null = none). The mock source emits plausible fake values. */
+  source: 'ring' | 'mock' | null;
+  device: RingDevice | null;
+  /** Latest event of each kind seen since the bridge started. */
+  latest: Partial<Record<HealthKind, HealthEvent>>;
 }
 
 // ── WebSocket messages ──────────────────────────────────────────────────────
@@ -245,6 +295,8 @@ export interface AiEstimate {
 
 export type ServerMessage =
   | ({ type: 'modes' } & ModeState)
+  | ({ type: 'health' } & HealthEvent)
+  | { type: 'health.snapshot'; snapshot: HealthSnapshot }
   | ({ type: 'ai.progress' } & AiProgress)
   | ({ type: 'ai.estimate' } & AiEstimate)
   | ({ type: 'ai.reply' } & AiReply)

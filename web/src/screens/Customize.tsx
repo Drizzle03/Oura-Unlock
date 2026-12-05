@@ -21,12 +21,17 @@ export const tileText = (c: Category | 'custom') => (c === 'custom' ? '' : (TILE
 export function AiOrb() {
   return (
     <span aria-hidden className="relative block size-[100.8px] shrink-0">
-      <img src={ORB.glow} alt="" className="absolute -inset-[17.14%] max-w-none" style={{ width: '134.28%', height: '134.28%' }} />
-      <img src={ORB.core} alt="" className="absolute top-[20.16px] left-[20.16px] size-[60.48px]" />
-      <img src={ORB.sparkle} alt="" className="absolute top-9 left-9 size-[28.8px]" />
-      <img src={ORB.s1} alt="" className="absolute top-[15.84px] left-[74.88px] size-[11.52px] motion-safe:animate-pulse" />
-      <img src={ORB.s2} alt="" className="absolute top-[74.88px] left-[15.84px] size-[7.92px]" />
-      <img src={ORB.s3} alt="" className="absolute top-[70.56px] left-[84.96px] size-[6.48px] motion-safe:animate-pulse [animation-delay:600ms]" />
+      {/* expanding ripples behind the orb */}
+      <span className="orb-ripple absolute top-[20.16px] left-[20.16px] size-[60.48px] rounded-full border border-mint/50" />
+      <span className="orb-ripple absolute top-[20.16px] left-[20.16px] size-[60.48px] rounded-full border border-mint/40 [animation-delay:1.1s]" />
+      <img src={ORB.glow} alt="" className="orb-glow absolute -inset-[17.14%] max-w-none" style={{ width: '134.28%', height: '134.28%' }} />
+      <span className="orb-breathe absolute top-[20.16px] left-[20.16px] size-[60.48px]">
+        <img src={ORB.core} alt="" className="absolute inset-0 size-full" />
+        <img src={ORB.sparkle} alt="" className="orb-spin absolute top-[15.84px] left-[15.84px] size-[28.8px]" />
+      </span>
+      <img src={ORB.s1} alt="" className="orb-twinkle absolute top-[15.84px] left-[74.88px] size-[11.52px]" />
+      <img src={ORB.s2} alt="" className="orb-twinkle absolute top-[74.88px] left-[15.84px] size-[7.92px] [animation-delay:700ms]" />
+      <img src={ORB.s3} alt="" className="orb-twinkle absolute top-[70.56px] left-[84.96px] size-[6.48px] [animation-delay:1.3s]" />
     </span>
   );
 }
@@ -36,9 +41,9 @@ export function CategoryTile({ tile, onClick }: { tile: (typeof TILES)[number]; 
   return (
     <button
       onClick={onClick}
-      className="flex min-w-0 flex-col items-start gap-3 rounded-lg bg-surface p-4 text-left transition-[background-color,transform] duration-150 hover:bg-surface-raised active:scale-[0.98]"
+      className="group relative flex min-w-0 flex-col items-start gap-3 rounded-lg bg-surface p-4 text-left transition-[background-color,transform,box-shadow] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform hover:z-10 hover:-translate-y-1 hover:scale-[1.03] hover:bg-surface-raised hover:shadow-[0_16px_40px_-16px_rgba(148,187,182,0.4)] active:scale-[0.99] active:duration-150 motion-reduce:transition-none motion-reduce:hover:transform-none"
     >
-      <span className="grid size-10 place-items-center rounded-[10px] bg-brand-subtle">
+      <span className="grid size-10 place-items-center rounded-[10px] bg-brand-subtle transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-110 motion-reduce:transition-none">
         <Glyph src={CATEGORY_TILE_ICON[tile.id]} size={24} />
       </span>
       <span className="flex min-w-0 flex-col gap-0.5">

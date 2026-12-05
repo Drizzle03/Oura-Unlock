@@ -1,20 +1,17 @@
 /** PC 04 템플릿 상세: hero + how it works on the left, info, stats and actions on the right. */
 import { IconPlay as IconPlayFilled } from '@central-icons-react/round-filled-radius-3-stroke-2';
 import { GESTURES } from '../../../shared/protocol.ts';
-import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
-import { CodeView } from '../CodeView';
 import { CATEGORY_NAME } from '../community';
-import { GRANT_STATUS_LABEL, GRANT_STATUS_VARIANT, describeAction } from '../modes';
+import { describeAction } from '../modes';
 import { useApp } from '../nav';
-import { PermissionList } from '../PermissionList';
-import { share, useTemplateDetail, type DetailTarget } from '../screens/TemplateDetail';
+import { useTemplateDetail, type DetailTarget } from '../screens/TemplateDetail';
 import { A, PC, THUMB_ICON } from '../ui/assets';
 import { Btn, Glyph, LetterAvatar, formatCount } from '../ui/kit';
 import { BackLink, Page } from './parts';
 
 export function DesktopTemplateDetail({ target }: { target: DetailTarget }) {
-  const { bridge, back, openImport, openPlay, openScreen, editWithAi } = useApp();
+  const { bridge, back, openImport, openPlay, openScreen } = useApp();
   const { send, connected } = bridge;
   const d = useTemplateDetail(target);
   const backLabel = target.kind === 'post' ? '커뮤니티' : '나의 템플릿';
@@ -27,7 +24,7 @@ export function DesktopTemplateDetail({ target }: { target: DetailTarget }) {
       </Page>
     );
   }
-  const { post, mode, installed, active, category, liked, toggleLike, gs, hasGrant, handle, byAuthor, isRhythm, tags, saved, follows } = d;
+  const { post, mode, installed, active, category, liked, toggleLike, handle, byAuthor, isRhythm, tags, saved, follows } = d;
   const screenTag = isRhythm ? '플레이 화면 보기' : mode.uiHash && installed ? (mode.uiTitle ?? '화면 열기') : undefined;
   const stats = post
     ? [
@@ -76,18 +73,6 @@ export function DesktopTemplateDetail({ target }: { target: DetailTarget }) {
               </div>
             ))}
             {mode.bindings.length === 0 && <p className="py-3.5 text-body-md text-sub">제스처 연결 없이 코드로 동작해요.</p>}
-          </div>
-          {mode.script && <CodeView code={mode.script} note="제스처 연결로 표현할 수 없는 동작을 코드로 실행해요." />}
-
-          <div className="flex flex-col gap-3">
-            <h2 className="flex items-center gap-2 text-title-sm">
-              필요한 권한 <Badge variant={GRANT_STATUS_VARIANT[gs]}>{GRANT_STATUS_LABEL[gs]}</Badge>
-            </h2>
-            {mode.permissions.length === 0 ? <p className="text-body-sm text-tertiary">특별한 권한이 필요 없어요.</p> : <PermissionList permissions={mode.permissions} />}
-            <p className="flex items-center gap-2 text-body-sm text-sub">
-              <Glyph src={A.check16} size={16} />
-              Oura Ring · 가상 링 지원 · Mac 브리지 필요
-            </p>
           </div>
         </div>
 
@@ -150,21 +135,6 @@ export function DesktopTemplateDetail({ target }: { target: DetailTarget }) {
             {installed && mode.uiHash && (
               <Btn variant="secondary" className="px-4" onClick={() => openScreen(mode)} aria-label={mode.uiTitle ?? '화면 열기'}>
                 <IconPlayFilled className="size-4" aria-hidden />
-              </Btn>
-            )}
-          </div>
-          <div className="-ml-3 flex flex-wrap items-center gap-x-1 gap-y-1">
-            {installed && (
-              <Btn size="sm" variant="ghost" onClick={() => editWithAi(mode)}>
-                AI와 대화하며 수정
-              </Btn>
-            )}
-            <Btn size="sm" variant="ghost" onClick={() => share(mode.name)}>
-              공유하기
-            </Btn>
-            {hasGrant && (
-              <Btn size="sm" variant="ghost" className="text-destructive-foreground" onClick={() => send({ type: 'permission.revoke', modeId: mode.id })}>
-                권한 철회
               </Btn>
             )}
           </div>

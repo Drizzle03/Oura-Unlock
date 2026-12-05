@@ -2,6 +2,8 @@ import { createServer } from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { AiBuilder } from './ai/builder.ts';
 import { createDetectors } from './gestures/index.ts';
+import { TiltCalibrator, loadGestureConfig, mergeGestureConfig, saveGestureConfig } from './gestures/config.ts';
+import { HealthStore } from './health/store.ts';
 import { ModeEngine } from './modes/engine.ts';
 import { servePlugin } from './plugins/http.ts';
 import { Recorder } from './recorder.ts';
@@ -12,7 +14,16 @@ import type { GestureEvent, Sample, SampleSource, SourceKind, SourceStatus } fro
 const PORT = Number(process.env.PORT ?? 8787);
 const KEY_FILE = process.env.OURA_KEY_FILE ?? `${process.env.HOME}/open_oura/oura-mykey.key`;
 
-const detectors = createDetectors();
+let gestureConfig = loadGestureConfig();
+let detectors = createDetectors(gestureConfig);
+const calibrator = new TiltCalibrator();
+function applyGestureConfig(next: typeof gestureConfig): void {
+  gestureConfig = next;
+  saveGestureConfig(next);
+  detectors = createDetectors(next);
+  broadcast({ type: 'gestures.config', config: next });
+  console.log('[gestures] config', JSON.stringify(next));
+}
 const recorder = new Recorder();
 const mock = new MockSource();
 let source: SampleSource | undefined;
@@ -25,7 +36,19 @@ function broadcast(msg: unknown): void {
   for (const c of clients) if (c.readyState === c.OPEN) c.send(data);
 }
 
-const engine = new ModeEngine(broadcast);
+// Health ingredients from the current source → every client and the active mode's script.
+const health = new HealthStore({
+  event: (e) => {
+    broadcast({ type: 'health', ...e });
+    engine.onHealth(e);
+  },
+  snapshot: (snapshot) => {
+    broadcast({ type: 'health.snapshot', snapshot });
+    engine.onHealthSnapshot(snapshot);
+  },
+});
+
+const engine = new ModeEngine(broadcast, () => health.snapshot());
 // The preview screenshotter loads plugin screens from this bridge over loopback.
 const ai = new AiBuilder(() => engine.state().modes, (id) => engine.mode(id), `http://127.0.0.1:${PORT}`);
 
@@ -33,6 +56,7 @@ function onSample(s: Sample): void {
   pending.push(s);
   recorder.write(s);
   engine.onSample(s);
+  calibrator.feed(s);
   for (const d of detectors) {
     const g = d.update(s);
     if (g) onGesture(g);
@@ -48,13 +72,16 @@ function onGesture(g: GestureEvent): void {
 function onStatus(s: SourceStatus): void {
   status = s;
   broadcast({ type: 'status', ...s });
+  // Values stay (with their age) while the ring reconnects; the source says whether they're live.
+  health.setSource(s.state === 'streaming' || s.state === 'connected' ? s.kind : null);
 }
 
 function useSource(kind: SourceKind): void {
   source?.stop();
   for (const d of detectors) d.reset();
+  health.reset(null);
   source = kind === 'mock' ? mock : new RingSource(KEY_FILE, process.env.OURA_NAME ?? 'Oura');
-  source.start(onSample, onStatus);
+  source.start(onSample, onStatus, health);
 }
 
 // Samples arrive at ~50 Hz; batch them so the browser repaints at ~20 fps.
@@ -125,8 +152,10 @@ wss.on('connection', (ws) => {
       detectors: detectors.map((d) => ({ id: d.id, label: d.label })),
       recording: recorder.recording ? recorder.file : null,
       modeState: engine.state(),
+      gestureConfig,
     }),
   );
+  ws.send(JSON.stringify({ type: 'health.snapshot', snapshot: health.snapshot() }));
 
   ws.on('message', (raw) => {
     let msg: any;
@@ -139,9 +168,38 @@ wss.on('connection', (ws) => {
       case 'source':
         if (msg.kind === 'mock' || msg.kind === 'ring') useSource(msg.kind);
         break;
+      case 'ring.reconnect':
+        // Lab "다시 연결": restart ring-stream now (selecting the ring first if needed).
+        if (source instanceof RingSource) source.reconnect();
+        else useSource('ring');
+        break;
       case 'mock.play':
         if (source === mock) mock.play(String(msg.motion));
         break;
+      case 'gestures.config':
+        // Lab sensitivity sliders / manual axis flip.
+        applyGestureConfig(mergeGestureConfig(gestureConfig, msg.config));
+        break;
+      case 'gestures.calibrate': {
+        // Two steps from the Lab: 'neutral' (hand at rest), then 'right' (held tilted right).
+        const step = msg.step === 'right' ? 'right' : 'neutral';
+        const reply = (m: object) => ws.readyState === ws.OPEN && ws.send(JSON.stringify({ type: 'gestures.calibration', step, ...m }));
+        reply({ state: 'measuring' });
+        calibrator
+          .capture(2000)
+          .then((v) => {
+            if (step === 'neutral') {
+              calibrator.setNeutral(v);
+              reply({ state: 'done' });
+            } else {
+              const tilt = calibrator.solve(v);
+              applyGestureConfig({ ...gestureConfig, tilt });
+              reply({ state: 'done', tilt });
+            }
+          })
+          .catch((e: Error) => reply({ state: 'error', message: e.message }));
+        break;
+      }
       case 'record.start':
         broadcast({ type: 'recording', file: recorder.start(String(msg.label ?? ''), status.kind) });
         break;

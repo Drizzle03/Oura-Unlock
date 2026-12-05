@@ -2,7 +2,7 @@
  * Full-viewport host for a mode's own screen (an AI-built game, player...).
  * The screen runs in a sandboxed iframe served by the bridge with a strict CSP
  * and talks to the app only through PLUGIN_UI_API (shared/protocol.ts): the app
- * relays ring samples, gestures and the mode's actions; the screen can only say
+ * relays ring samples, gestures, the mode's actions and health ingredients; the screen can only say
  * "ready" or "close".
  *
  * Unlike the ring game this does NOT suspend mode actions: the screen is driven
@@ -28,7 +28,7 @@ function parse(data: unknown): PluginToApp | null {
 }
 
 export function PluginScreen({ bridge, mode: given, onClose }: { bridge: Bridge; mode: Mode; onClose: () => void }) {
-  const { connected, modeState, send, onSamples, onGesture, onAction, permissionRequest, dismissPermissionRequest } = bridge;
+  const { connected, modeState, send, onSamples, onGesture, onAction, onHealth, health, healthRef, permissionRequest, dismissPermissionRequest } = bridge;
   // Prefer the saved copy (it may have been edited / re-hashed); a draft is shown as given.
   const saved = modeState?.modes.find((m) => m.id === given.id);
   const mode = saved ?? given;
@@ -59,7 +59,8 @@ export function PluginScreen({ bridge, mode: given, onClose }: { bridge: Bridge;
 
   const sendInit = useCallback(() => {
     post({ type: 'oura.init', mode: { id: mode.id, name: mode.name }, dryRun });
-  }, [post, mode.id, mode.name, dryRun]);
+    post({ type: 'oura.healthSnapshot', snapshot: healthRef.current });
+  }, [post, mode.id, mode.name, dryRun, healthRef]);
 
   const onLoad = () => {
     if (!expectingLoad.current) {
@@ -102,6 +103,11 @@ export function PluginScreen({ bridge, mode: given, onClose }: { bridge: Bridge;
     if (loaded) sendInit();
   }, [loaded, sendInit, connected, modeState]);
 
+  // A new snapshot from the bridge (reconnect, source switch, device info) replaces the screen's copy.
+  useEffect(() => {
+    if (loaded) post({ type: 'oura.healthSnapshot', snapshot: healthRef.current });
+  }, [loaded, post, healthRef, health.source, health.device]);
+
   // Loading state: hide on oura.ready; don't spin forever if the screen never says it.
   useEffect(() => {
     if (ready) return;
@@ -132,6 +138,8 @@ export function PluginScreen({ bridge, mode: given, onClose }: { bridge: Bridge;
       }),
     [onAction, post, mode.id],
   );
+
+  useEffect(() => onHealth((event) => post({ type: 'oura.health', event })), [onHealth, post]);
 
   // Esc closes when the app (not the frame) has focus.
   useEffect(() => {

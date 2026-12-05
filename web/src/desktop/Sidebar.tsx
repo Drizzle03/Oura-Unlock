@@ -96,7 +96,6 @@ export function Sidebar() {
             <span className="min-w-0 flex-1 truncate">{m.uiTitle ?? m.name}</span>
           </button>
         ))}
-        {bridge.modeState?.dryRun && <p className="px-3 pt-4 text-body-sm text-faint">테스트 모드 · 실제 입력은 보내지 않아요</p>}
       </div>
 
       <button
@@ -107,7 +106,7 @@ export function Sidebar() {
         <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary text-label-md">{profile.name.slice(0, 1)}</span>
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-label-md">{profile.name}</span>
-          <span className="truncate text-body-sm text-tertiary">{!bridge.connected ? '맥 브리지 연결 안 됨' : ring.live ? `${bridge.status?.kind === 'ring' ? '오우라링' : '가상 링'} 연결됨` : '링 연결 안 됨'}</span>
+          <span className="truncate text-body-sm text-tertiary">{!bridge.connected ? '맥 브리지 꺼짐' : ring.live ? `${bridge.status?.kind === 'ring' ? '오우라링' : '가상 링'} 연결됨` : bridge.status?.state === 'connecting' ? '링 찾는 중…' : '링 연결 안 됨'}</span>
         </span>
       </button>
     </aside>

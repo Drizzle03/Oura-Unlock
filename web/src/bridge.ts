@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ActionLogEntry, ClientMessage, ModeState, PermissionId, ServerMessage } from '../../shared/protocol.ts';
+import type { ActionLogEntry, ClientMessage, HealthEvent, HealthSnapshot, ModeState, PermissionId, ServerMessage } from '../../shared/protocol.ts';
 
 export interface Sample {
   t: number;
@@ -15,7 +15,13 @@ export interface GestureEvent {
 export interface SourceStatus {
   kind: 'mock' | 'ring';
   state: 'idle' | 'connecting' | 'connected' | 'streaming' | 'error';
+  /** Korean, user-facing. */
   message?: string;
+  /** Korean guidance for the last ring failure. */
+  hint?: string;
+  /** Automatic reconnect attempt (1-based) and its cap, while retrying. */
+  attempt?: number;
+  maxAttempts?: number;
 }
 export interface PermissionRequest {
   modeId: string;
@@ -30,8 +36,24 @@ export interface BridgeError {
 type LabMessage =
   | { type: 'source'; kind: 'mock' | 'ring' }
   | { type: 'mock.play'; motion: string }
+  /** Restart the ring connection now (kills a running attempt, resets the backoff). */
+  | { type: 'ring.reconnect' }
   | { type: 'record.start'; label: string }
-  | { type: 'record.stop' };
+  | { type: 'record.stop' }
+  | { type: 'gestures.config'; config: Partial<Omit<GestureConfig, 'tilt'>> & { tilt?: Partial<GestureConfig['tilt']> } }
+  | { type: 'gestures.calibrate'; step: 'neutral' | 'right' };
+
+/** Per-ring gesture tuning kept by the bridge (Lab-only, outside the shared contract). */
+export interface GestureConfig {
+  tilt: { sideAxis: 'x' | 'y' | 'z'; upAxis: 'x' | 'y' | 'z'; invert: boolean; fireDeg: number };
+  flickG: number;
+  shakeG: number;
+}
+export interface CalibrationState {
+  step: 'neutral' | 'right';
+  state: 'measuring' | 'done' | 'error';
+  message?: string;
+}
 
 export type OutgoingMessage = ClientMessage | LabMessage;
 
@@ -76,6 +98,9 @@ export const pluginScreenUrl = (modeId: string, uiHash?: string) =>
     : `${BRIDGE_ORIGIN}/plugins/${encodeURIComponent(modeId)}/ui/index.html`;
 const HISTORY = 50 * 8; // ~8 s at 50 Hz
 const ACTION_LOG = 30;
+/** Recent health events kept for screens (a heartbeat burst is ~20). */
+const HEALTH_HISTORY = 300;
+const EMPTY_HEALTH: HealthSnapshot = { source: null, device: null, latest: {} };
 
 /** Single shared connection to the Mac bridge. */
 export function useBridge() {
@@ -87,6 +112,10 @@ export function useBridge() {
   const gestureListeners = useRef(new Set<(g: GestureEvent) => void>());
   const sampleListeners = useRef(new Set<(s: Sample[]) => void>());
   const actionListeners = useRef(new Set<(a: ActionLogEntry) => void>());
+  const healthListeners = useRef(new Set<(e: HealthEvent) => void>());
+  /** Recent health events, oldest first (not state: read on demand). */
+  const healthEvents = useRef<HealthEvent[]>([]);
+  const healthRef = useRef<HealthSnapshot>(EMPTY_HEALTH);
   const [connected, setConnected] = useState(false);
   const [status, setStatus] = useState<SourceStatus | null>(null);
   const [gestures, setGestures] = useState<GestureEvent[]>([]);
@@ -103,6 +132,14 @@ export function useBridge() {
    * this is how the UI learns a grant no longer applies.
    */
   const [staleGrants, setStaleGrants] = useState<Record<string, number>>({});
+  /** Latest health ingredient of each kind + device + source, kept current by 'health' events. */
+  const [health, setHealthRaw] = useState<HealthSnapshot>(EMPTY_HEALTH);
+  const [gestureConfig, setGestureConfig] = useState<GestureConfig | null>(null);
+  const [calibration, setCalibration] = useState<CalibrationState | null>(null);
+  const setHealth = (h: HealthSnapshot) => {
+    healthRef.current = h;
+    setHealthRaw(h);
+  };
 
   const setModeState = (s: ModeState) => {
     modeStateRef.current = s;
@@ -128,6 +165,13 @@ export function useBridge() {
             setMockMotions(msg.mockMotions ?? []);
             setRecording(msg.recording ?? null);
             if (msg.modeState) setModeState(msg.modeState);
+            if (msg.gestureConfig) setGestureConfig(msg.gestureConfig);
+            break;
+          case 'gestures.config':
+            setGestureConfig(msg.config);
+            break;
+          case 'gestures.calibration':
+            setCalibration({ step: msg.step, state: msg.state, message: msg.message });
             break;
           case 'status':
             setStatus({ kind: msg.kind, state: msg.state, message: msg.message });
@@ -171,6 +215,23 @@ export function useBridge() {
           case 'ai.error':
             aiListeners.current.forEach((l) => l(msg as AiMessage));
             break;
+          case 'health.snapshot':
+            if (msg.snapshot && typeof msg.snapshot === 'object') {
+              setHealth({ source: msg.snapshot.source ?? null, device: msg.snapshot.device ?? null, latest: msg.snapshot.latest ?? {} });
+            }
+            break;
+          case 'health': {
+            const { type: _type, ...event } = msg;
+            const e = event as HealthEvent;
+            const h = healthRef.current;
+            const prev = h.latest[e.kind];
+            if (!prev || e.t >= prev.t) setHealth({ ...h, latest: { ...h.latest, [e.kind]: e } });
+            const all = healthEvents.current;
+            all.push(e);
+            if (all.length > HEALTH_HISTORY) all.splice(0, all.length - HEALTH_HISTORY);
+            healthListeners.current.forEach((l) => l(e));
+            break;
+          }
           case 'mode.error':
             setError({ id: ++errorSeq.current, message: String(msg.message ?? '') });
             break;
@@ -223,6 +284,14 @@ export function useBridge() {
     };
   }, []);
 
+  /** Subscribe to every health event as it arrives; returns the unsubscribe function. */
+  const onHealth = useCallback((l: (e: HealthEvent) => void) => {
+    healthListeners.current.add(l);
+    return () => {
+      healthListeners.current.delete(l);
+    };
+  }, []);
+
   return {
     connected,
     status,
@@ -242,6 +311,13 @@ export function useBridge() {
     onGesture,
     onSamples,
     onAction,
+    health,
+    /** Same as `health`, as a ref (for callbacks that must not re-subscribe on every heartbeat). */
+    healthRef,
+    healthEvents,
+    onHealth,
+    gestureConfig,
+    calibration,
     send,
   };
 }

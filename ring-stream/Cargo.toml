@@ -15,6 +15,7 @@ btleplug = "0.11"
 futures = "0.3"
 async-trait = "0.1"
 uuid = "1"
+serde_json = "1"
 
 [[bin]]
 name = "ring-stream"
@@ -34,6 +35,22 @@ path = "src/sweep.rs"
 [[bin]]
 name = "ring-session"
 path = "src/session.rs"
+
+[[bin]]
+name = "ring-explore"
+path = "src/explore.rs"
+
+[[bin]]
+name = "ring-explore2"
+path = "src/explore2.rs"
+
+[[bin]]
+name = "ring-peek"
+path = "src/peek.rs"
+
+[[bin]]
+name = "ring-tail"
+path = "src/tail.rs"
 
 [profile.release]
 lto = true

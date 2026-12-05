@@ -1,8 +1,13 @@
 import type { Detector } from './detector.ts';
+import { DEFAULT_GESTURES, type GestureConfig } from './config.ts';
 import { FlickDetector } from './flick.ts';
 import { ShakeDetector } from './shake.ts';
 import { TiltHoldDetector } from './tilt.ts';
 
-export function createDetectors(): Detector[] {
-  return [new TiltHoldDetector(), new FlickDetector(), new ShakeDetector()];
+export function createDetectors(cfg: GestureConfig = DEFAULT_GESTURES): Detector[] {
+  return [
+    new TiltHoldDetector({ ...cfg.tilt }),
+    new FlickDetector({ fireG: cfg.flickG }),
+    new ShakeDetector({ swingG: cfg.shakeG }),
+  ];
 }

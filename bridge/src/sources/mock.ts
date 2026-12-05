@@ -1,8 +1,10 @@
-import type { Sample, SampleSource, SourceStatus } from '../types.ts';
+import { MockHealth } from '../health/mock.ts';
+import type { HealthSink, Sample, SampleSource, SourceStatus } from '../types.ts';
 
 /**
  * Stand-in for the ring until it is paired. Emits a resting wrist with sensor
- * noise at the ring's ~50 Hz, and can play scripted motions on demand.
+ * noise at the ring's ~50 Hz, and can play scripted motions on demand. Also
+ * emits plausible fake health ingredients (see ../health/mock.ts).
  *
  * G is raw counts per 1 g, measured on a real Ring 5 (|a| ≈ 1000–1070 at rest).
  */
@@ -40,15 +42,18 @@ export class MockSource implements SampleSource {
   readonly kind = 'mock' as const;
   private timer: NodeJS.Timeout | undefined;
   private active: { name: string; startedAt: number } | undefined;
+  private health = new MockHealth();
 
-  start(onSample: (s: Sample) => void, onStatus: (s: SourceStatus) => void): void {
+  start(onSample: (s: Sample) => void, onStatus: (s: SourceStatus) => void, health: HealthSink): void {
     onStatus({ kind: 'mock', state: 'streaming' });
     this.timer = setInterval(() => onSample(this.next()), 1000 / HZ);
+    this.health.start(health);
   }
 
   stop(): void {
     clearInterval(this.timer);
     this.timer = undefined;
+    this.health.stop();
   }
 
   play(name: string): boolean {

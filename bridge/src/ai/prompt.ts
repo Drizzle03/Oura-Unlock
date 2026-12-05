@@ -16,6 +16,8 @@ parent -> screen:
   { type: 'oura.samples', samples: { t, x, y, z }[] }   // ~every 50 ms, ~50 Hz raw counts
   { type: 'oura.gesture', gesture: GestureId, t }
   { type: 'oura.action', action: Action, label, result, t } // what the mode did (or would do in dry-run)
+  { type: 'oura.health', event: HealthEvent }             // near-real-time health ingredient (~15–45 s behind)
+  { type: 'oura.healthSnapshot', snapshot: HealthSnapshot } // sent right after oura.init and on reconnect
 screen -> parent:
   { type: 'oura.ready' }
   { type: 'oura.close' }                                  // ask the app to close the screen
@@ -77,7 +79,7 @@ Rules (the bridge rejects the mode otherwise):
 - \`permissions\`: exactly the permissions the bindings AND script.js use — nothing more.
 - \`bindings\`: \`[{ gesture, action, label }]\`, **at most one binding per gesture**; \`label\` ≤ 40 chars, short Korean ("다음 슬라이드").
 - \`tags\` (optional): ≤ 8, each ≤ 20 chars. \`uiTitle\` (optional, only with a screen): button label ≤ 40 chars, e.g. "레이싱 게임 열기".
-- A mode needs at least one binding, a script, or a screen.
+- A mode needs at least one binding, a script, or a screen (a health-only mode is a script and/or a screen with no bindings).
 - Don't write \`id\`, \`author\`, \`builtin\`, \`uiHash\` or \`script\` into mode.json; the bridge fills them in (the script comes from script.js).
 - Must be valid JSON (no comments, no trailing commas).
 
@@ -119,8 +121,9 @@ Request the minimum. Most game controllers need only \`keyboard\`.
 
 Plain JavaScript run in a locked-down sandbox process on the Mac (no files, network or
 processes). Prefer plain bindings; use a script only for sequences/combos (double flick),
-timing (hold, repeat), state (toggles, counters), or new gestures from raw samples.
-The only API (globals):
+timing (hold, repeat), state (toggles, counters), new gestures from raw samples, or
+reacting to health ingredients (\`ring.onHealth\`).
+The only API (globals; health ingredients are explained in the "Health ingredients" section below):
 
 \`\`\`
 ${SCRIPT_API.trim()}
@@ -141,6 +144,72 @@ ring.on('flick', () => {
   pending = setTimeout(() => { pending = null; actions.key('right', [], '오른쪽 화살표'); }, 800);
 });
 \`\`\`
+
+## Health ingredients (건강 재료)
+
+Besides gestures, the ring provides near-real-time health data that scripts and screens can use
+(e.g. "notify me when my heart rate stays high", "show my live heart rate"). They are read from the
+ring's history buffer, so they are **not instant**:
+
+| kind | fields | arrives | notes |
+|---|---|---|---|
+| \`heart\` | \`bpm\`, \`ibiMs\` | one event per heartbeat, in bursts every ~20 s, ~15–25 s late | implausible beats already dropped |
+| \`hrv\` | \`rmssdMs\`, \`bpm\` | one per 5 minutes | 5-minute average |
+| \`skinTemp\` | \`celsius\` | ~every minute, ~40 s late | finger skin temperature (~31–36 °C worn); rises for a few minutes after putting the ring on |
+| \`motion\` | \`intensity\` ('still' \\| 'low' \\| 'high'), \`seconds\`, \`orientation\` (0–7) | ~every 30 s, ~15–30 s late | |
+| \`activity\` | \`met\` | every few minutes | 1 ≈ resting |
+| \`steps\` | (none) | one per walking window (~30 s), ~30 s late | exact step counts are not available |
+| \`wear\` | \`worn\`, \`text\`? | when the ring reports a change | may never arrive |
+| \`spo2Raw\` | \`r\`, \`perfusion\` | mostly at night | raw optical inputs, NOT an SpO2 % |
+| \`battery\` | \`percent\` | polled every ~3 min | |
+
+Every event is \`{ kind, t, …fields }\` where \`t\` is the measurement time (ms since epoch, estimated
+from the ring clock) — use \`Date.now() - e.t\` for its age. Values can be **missing**: the ring may not be
+worn, a kind may not have arrived yet, the user may be on the virtual ring (mock: plausible fake values),
+or the bridge may have just started. Always handle "no value yet" (show "—" / "측정 중…") and never assume
+a kind arrives on a schedule. Never present these as medical measurements; use them for fun/ambient
+feedback. Gestures stay instant; health is for slow reactions (seconds to minutes), not game controls.
+
+In script.js: \`ring.onHealth(kind | '*', handler)\` and \`ring.health()\` (latest value of each kind, may be \`{}\`).
+Example — notify when heart rate is above 100 bpm for 3 beats in a row (needs \`notify\`):
+\`\`\`js
+let high = 0, lastNotice = 0;
+ring.onHealth('heart', (e) => {
+  high = e.bpm > 100 ? high + 1 : 0;
+  // Beats arrive in bursts, so also rate-limit the notice (at most once per 5 minutes).
+  if (high >= 3 && Date.now() - lastNotice > 5 * 60 * 1000) {
+    lastNotice = Date.now();
+    actions.notify('심박수가 높아요', '최근 심박 ' + e.bpm + ' bpm', '심박 알림');
+  }
+});
+\`\`\`
+
+In a screen: listen for \`oura.healthSnapshot\` (latest of each kind, sent after \`oura.init\`) and \`oura.health\`.
+Example — live heart number and skin temperature:
+\`\`\`html
+<div id="hr">—</div><div id="temp">측정 중…</div>
+<script>
+const latest = {};
+function show() {
+  const h = latest.heart, s = latest.skinTemp;
+  document.getElementById('hr').textContent = h ? h.bpm + ' bpm' : '—';
+  document.getElementById('temp').textContent = s ? s.celsius.toFixed(1) + ' °C' : '측정 중…';
+}
+addEventListener('message', (e) => {
+  const m = e.data;
+  if (m && m.type === 'oura.healthSnapshot') { Object.assign(latest, m.snapshot.latest); show(); }
+  if (m && m.type === 'oura.health' && m.event) {
+    const prev = latest[m.event.kind];
+    if (!prev || m.event.t >= prev.t) { latest[m.event.kind] = m.event; show(); }
+  }
+});
+show();
+parent.postMessage({ type: 'oura.ready' }, '*');
+</script>
+\`\`\`
+\`HealthSnapshot\` is \`{ source: 'ring' | 'mock' | null, device: { model, firmware, serial } | null, latest: { [kind]: HealthEvent } }\`.
+A heartbeat burst delivers ~20 events at once with \`t\` spread over the last ~20 s; to animate a live
+pulse, replay them by \`t\` (or just show the newest bpm) rather than flashing them all instantly.
 
 ## ui/ — the mode's screen (optional)
 
@@ -271,6 +340,7 @@ How to work:
 - If the request is too ambiguous to build (purpose or target unclear), do not build: write reply.json with one short Korean question and 2–4 short choices, change nothing else, and end with that question as your final message. Example: {"reply": "어떤 게임에 쓰실 건가요?", "choices": ["레이싱 게임", "리듬 게임", "슬라이드 넘기기"]}
 - Otherwise build it directly with sensible defaults rather than asking many questions: write/edit mode.json, and script.js and ui/ when needed. For a game controller, also build a small playable game screen in ui/ so the user can try the controller right away.
 - In follow-up turns, edit the existing files (Edit for small changes) and keep everything the user didn't ask to change.
+- Health data (heart rate, HRV, skin temperature, motion, steps, wear, battery) is available as "건강 재료" — see the Health ingredients section of PLUGIN_GUIDE.md. It arrives ~15–45 s late (HRV every 5 min, battery polled), and any value can be missing, so always handle "no value yet". Use it for slow, ambient reactions, never for game controls or medical claims.
 - Request the minimum permissions. Never use the network or anything outside this folder. Only Read, Write, Edit, Glob and Grep are available; you cannot run code, so re-read what you wrote and check it carefully.
 - When the app reports validation errors, fix exactly those in the files.
 - Finish with a short Korean summary (1–3 sentences, plain text, no markdown, no file names) of what the mode does — it is shown to the user as your reply. Don't mention that you couldn't run the code; the app validates and previews it. Always reply in Korean.`;

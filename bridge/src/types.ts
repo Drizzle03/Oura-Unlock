@@ -1,3 +1,5 @@
+import type { HealthEvent, RingDevice } from '../../shared/protocol.ts';
+
 /** One accelerometer sample in raw ring counts. `t` is ms since epoch. */
 export interface Sample {
   t: number;
@@ -18,12 +20,24 @@ export type SourceState = 'idle' | 'connecting' | 'connected' | 'streaming' | 'e
 export interface SourceStatus {
   kind: SourceKind;
   state: SourceState;
+  /** Korean, user-facing (e.g. "링을 찾는 중… (재시도 2/10)"). */
   message?: string;
+  /** Korean guidance for the last failure (what the user can do about it). */
+  hint?: string;
+  /** Automatic reconnect attempt in progress (1-based) and the cap. */
+  attempt?: number;
+  maxAttempts?: number;
 }
 
-/** Anything that produces samples: the real ring or a stand-in. */
+/** Where a source delivers health ingredients (see HealthEvent in shared/protocol.ts). */
+export interface HealthSink {
+  event(e: HealthEvent): void;
+  device(d: RingDevice): void;
+}
+
+/** Anything that produces samples (and health ingredients): the real ring or a stand-in. */
 export interface SampleSource {
   readonly kind: SourceKind;
-  start(onSample: (s: Sample) => void, onStatus: (s: SourceStatus) => void): void;
+  start(onSample: (s: Sample) => void, onStatus: (s: SourceStatus) => void, health: HealthSink): void;
   stop(): void;
 }

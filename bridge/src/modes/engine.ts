@@ -5,6 +5,8 @@ import {
   type Action,
   type ActionLogEntry,
   type GestureId,
+  type HealthEvent,
+  type HealthSnapshot,
   type Mode,
   type ModeState,
   type PermissionId,
@@ -59,9 +61,11 @@ export class ModeEngine {
   private scriptActions: number[] = [];
   private scriptRateNoticeAt = 0;
   private scriptErrorAt = 0;
+  private healthSnapshot: () => HealthSnapshot | undefined;
 
-  constructor(broadcast: Send) {
+  constructor(broadcast: Send, healthSnapshot: () => HealthSnapshot | undefined = () => undefined) {
     this.broadcast = broadcast;
+    this.healthSnapshot = healthSnapshot;
     const saved = readJson<{ activeModeId?: string | null; dryRun?: boolean; overlay?: boolean }>(STATE_FILE, {});
     if (typeof saved.dryRun === 'boolean') this.dryRun = saved.dryRun;
     if (typeof saved.overlay === 'boolean') this.overlay = saved.overlay;
@@ -206,6 +210,16 @@ export class ModeEngine {
   /** Every raw sample, for scripts that use ring.onSample. */
   onSample(s: Sample): void {
     this.script?.sample(s);
+  }
+
+  /** Every health ingredient, for scripts that use ring.onHealth / ring.health(). */
+  onHealth(e: HealthEvent): void {
+    this.script?.health(e);
+  }
+
+  /** The source changed (values reset): ring.health() must not keep the old source's values. */
+  onHealthSnapshot(s: HealthSnapshot): void {
+    this.script?.healthSnapshot(s.latest);
   }
 
   async checkSystem(): Promise<void> {
@@ -358,7 +372,7 @@ export class ModeEngine {
     }
     if (!want || this.script) return;
     this.scriptActions = [];
-    const proc: ScriptProcess = new ScriptProcess(want.id, want.script!, {
+    const proc: ScriptProcess = new ScriptProcess(want.id, want.script!, this.healthSnapshot()?.latest ?? {}, {
       action: (a, label) => void this.scriptAction(proc, a, label),
       log: (text) => console.log(`[script ${want.id}]`, text),
       error: (message) => {

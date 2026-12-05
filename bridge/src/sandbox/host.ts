@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
+import type { HealthEvent, HealthKind } from '../../../shared/protocol.ts';
 import type { Sample } from '../types.ts';
 
 export const RUNNER = new URL('./runner.mts', import.meta.url).pathname;
@@ -13,6 +14,8 @@ export const SANDBOX_FLAGS = ['--permission', `--allow-fs-read=${RUNNER}`, '--ma
 
 const HEARTBEAT_TIMEOUT_MS = 2000;
 const SAMPLE_FLUSH_MS = 50;
+/** Health events arrive in bursts (~20 heartbeats every ~20 s); a stalled child drops the excess. */
+const HEALTH_BUFFER_MAX = 500;
 
 export interface ScriptEvents {
   /** Untrusted: the caller must validate `action` before doing anything with it. */
@@ -39,13 +42,14 @@ export class ScriptProcess {
   private child: ChildProcess;
   private events: ScriptEvents;
   private samples: Sample[] = [];
+  private healthEvents: HealthEvent[] = [];
   private lastBeat = Date.now();
   private timer: NodeJS.Timeout;
   private stopping = false;
   private exitReason: string | undefined;
   private exited = false;
 
-  constructor(modeId: string, script: string, events: ScriptEvents) {
+  constructor(modeId: string, script: string, health: Partial<Record<HealthKind, HealthEvent>>, events: ScriptEvents) {
     this.modeId = modeId;
     this.events = events;
     this.child = spawn(process.execPath, [...SANDBOX_FLAGS, RUNNER], {
@@ -66,7 +70,7 @@ export class ScriptProcess {
       if (!this.stopping && !this.exitReason) this.exitReason = `스크립트가 예기치 않게 종료되었습니다 (${signal ?? `code ${code}`}).`;
       this.finish();
     });
-    this.send({ type: 'init', script });
+    this.send({ type: 'init', script, health });
 
     this.timer = setInterval(() => {
       if (Date.now() - this.lastBeat > HEARTBEAT_TIMEOUT_MS) {
@@ -75,6 +79,8 @@ export class ScriptProcess {
       }
       if (this.samples.length) this.send({ type: 'samples', samples: this.samples });
       this.samples = [];
+      if (this.healthEvents.length) this.send({ type: 'health', events: this.healthEvents });
+      this.healthEvents = [];
     }, SAMPLE_FLUSH_MS);
   }
 
@@ -89,6 +95,15 @@ export class ScriptProcess {
   sample(s: Sample): void {
     // A bounded buffer: if the child stalls, old samples are dropped rather than piling up.
     if (this.samples.length < 200) this.samples.push(s);
+  }
+
+  health(e: HealthEvent): void {
+    if (this.healthEvents.length < HEALTH_BUFFER_MAX) this.healthEvents.push(e);
+  }
+
+  /** Replaces what ring.health() returns (source switched). */
+  healthSnapshot(latest: Partial<Record<HealthKind, HealthEvent>>): void {
+    this.send({ type: 'healthSnapshot', latest });
   }
 
   stop(): void {

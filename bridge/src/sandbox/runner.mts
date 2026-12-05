@@ -8,8 +8,8 @@
  * Self-contained on purpose: importing another file would need another read
  * permission.
  *
- * Parent → child: {type:'init', script} once, then {type:'gesture', gesture}
- * and {type:'samples', samples}. Child → parent: {type:'ready'}, {type:'hb'}
+ * Parent → child: {type:'init', script, health} once, then {type:'gesture', gesture},
+ * {type:'samples', samples}, {type:'health', events} and {type:'healthSnapshot', latest}. Child → parent: {type:'ready'}, {type:'hb'}
  * every 500 ms, {type:'action', action, label?}, {type:'log', args},
  * {type:'error', message, fatal?}.
  */
@@ -41,6 +41,9 @@ const BOOTSTRAP = String.raw`(function (host) {
   'use strict';
   const gestureHandlers = new Map();
   const sampleHandlers = [];
+  const HEALTH_KINDS = ['heart', 'hrv', 'skinTemp', 'motion', 'wear', 'spo2Raw', 'activity', 'steps', 'battery'];
+  const healthHandlers = new Map();
+  let latestHealth = Object.freeze({});
   const timers = new Map();
   let nextTimer = 1;
 
@@ -86,7 +89,39 @@ const BOOTSTRAP = String.raw`(function (host) {
       fnArg(handler, 'ring.onSample');
       sampleHandlers.push(handler);
     },
+    onHealth(kind, handler) {
+      if (kind !== '*' && !HEALTH_KINDS.includes(kind)) {
+        throw new TypeError('ring.onHealth: 알 수 없는 종류입니다 (' + HEALTH_KINDS.join(', ') + ", '*').");
+      }
+      fnArg(handler, 'ring.onHealth');
+      let list = healthHandlers.get(kind);
+      if (!list) healthHandlers.set(kind, (list = []));
+      list.push(handler);
+    },
+    health() {
+      return latestHealth;
+    },
   });
+  // Events are rebuilt from JSON inside this realm, frozen, with only known fields.
+  function healthEvent(e) {
+    if (!e || typeof e !== 'object' || !HEALTH_KINDS.includes(e.kind) || !Number.isFinite(+e.t)) return null;
+    const out = { kind: e.kind, t: +e.t };
+    for (const k of ['bpm', 'ibiMs', 'rmssdMs', 'celsius', 'seconds', 'orientation', 'r', 'perfusion', 'met', 'percent']) {
+      if (typeof e[k] === 'number') out[k] = e[k];
+    }
+    if (typeof e.intensity === 'string') out.intensity = e.intensity;
+    if (typeof e.worn === 'boolean') out.worn = e.worn;
+    if (typeof e.text === 'string') out.text = e.text.slice(0, 200);
+    return Object.freeze(out);
+  }
+  function setLatest(map) {
+    const next = {};
+    for (const k of HEALTH_KINDS) {
+      const e = map && healthEvent(map[k]);
+      if (e && e.kind === k) next[k] = e;
+    }
+    latestHealth = Object.freeze(next);
+  }
   const actions = Object.freeze({
     key(key, modifiers, label) {
       if (typeof modifiers === 'string' && label === undefined) { label = modifiers; modifiers = undefined; }
@@ -118,6 +153,17 @@ const BOOTSTRAP = String.raw`(function (host) {
         const sample = Object.freeze({ t: +s.t, x: +s.x, y: +s.y, z: +s.z });
         for (const fn of sampleHandlers) call(fn, sample);
       }
+    } else if (kind === 'health') {
+      for (const raw of JSON.parse(a)) {
+        const e = healthEvent(raw);
+        if (!e) continue;
+        const prev = latestHealth[e.kind];
+        if (!prev || e.t >= prev.t) latestHealth = Object.freeze({ ...latestHealth, [e.kind]: e });
+        for (const fn of healthHandlers.get(e.kind) || []) call(fn, e);
+        for (const fn of healthHandlers.get('*') || []) call(fn, e);
+      }
+    } else if (kind === 'healthSnapshot') {
+      setLatest(JSON.parse(a));
     } else if (kind === 'timer') {
       const t = timers.get(a);
       if (!t) return;
@@ -189,7 +235,7 @@ process.on('uncaughtException', (e) => {
   send({ type: 'error', message: String((e as Error)?.stack ?? e).slice(0, MAX_STRING) });
 });
 
-function start(code: string): void {
+function start(code: string, health: unknown): void {
   try {
     // import() rejects with an outer-realm error before any callback runs, and
     // that error's constructor chain reaches the outer Function. String code
@@ -197,6 +243,8 @@ function start(code: string): void {
     if (/\bimport\b/.test(code)) throw new InnerError('스크립트에서는 import를 사용할 수 없습니다.');
     const install = vm.runInContext(BOOTSTRAP, context, { filename: 'sandbox-api' }) as (h: typeof host) => typeof deliver;
     deliver = install(host);
+    // Before the script runs, so ring.health() already has values at top level.
+    if (health && typeof health === 'object') safeDeliver('healthSnapshot', JSON.stringify(health));
     const script = new vm.Script(code, {
       filename: 'mode-script.js',
       importModuleDynamically: (() => {
@@ -218,7 +266,9 @@ function start(code: string): void {
 
 process.on('message', (m: any) => {
   if (!m || typeof m !== 'object') return;
-  if (m.type === 'init' && typeof m.script === 'string' && !deliver) start(m.script);
+  if (m.type === 'init' && typeof m.script === 'string' && !deliver) start(m.script, m.health);
   else if (m.type === 'gesture' && typeof m.gesture === 'string') safeDeliver('gesture', m.gesture);
   else if (m.type === 'samples' && Array.isArray(m.samples)) safeDeliver('samples', JSON.stringify(m.samples));
+  else if (m.type === 'health' && Array.isArray(m.events)) safeDeliver('health', JSON.stringify(m.events));
+  else if (m.type === 'healthSnapshot' && m.latest && typeof m.latest === 'object') safeDeliver('healthSnapshot', JSON.stringify(m.latest));
 });

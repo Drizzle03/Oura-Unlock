@@ -29,10 +29,20 @@ export function ringInfo(bridge: Bridge, ownerName: string) {
   const real = status?.kind === 'ring';
   const name = real || !connected ? `${ownerName}의 오우라링` : '가상 링 (개발용)';
   const active = modeState?.modes.find((m) => m.id === modeState.activeModeId);
-  if (!connected) return { name, status: '맥 브리지에 연결되지 않음', live: false, active };
+  if (!connected) return { name, status: '맥 브리지 꺼짐', live: false, active };
   const state = status?.state ?? 'idle';
   const live = state === 'connected' || state === 'streaming';
-  return { name, status: STATE_LABEL[state] + (active ? ` · ${active.name} 적용 중` : ''), live, active };
+  // Bridge is up; only the ring itself may be missing.
+  const label = !real
+    ? STATE_LABEL[state]
+    : state === 'connecting'
+      ? status?.attempt
+        ? `링 찾는 중… (${status.attempt}/${status.maxAttempts ?? '?'})`
+        : '링 찾는 중…'
+      : state === 'error' || state === 'idle'
+        ? '링 연결 안 됨'
+        : STATE_LABEL[state];
+  return { name, status: label + (active ? ` · ${active.name} 적용 중` : ''), live, active };
 }
 
 /** Relative time in Korean ("방금 전", "3일 전"). */

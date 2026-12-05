@@ -61,7 +61,7 @@ export interface Profile {
 
 const PROFILE_KEY = 'oura-unlock.profile';
 /** The design's demo persona until the user edits it. */
-const DEFAULT_PROFILE: Profile = { name: '현서', handle: 'hyeonseo' };
+const DEFAULT_PROFILE: Profile = { name: '사용자', handle: 'user' };
 let profile: Profile = { ...DEFAULT_PROFILE, ...read<Partial<Profile>>(PROFILE_KEY, {}) };
 const profileListeners = new Set<() => void>();
 

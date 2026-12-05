@@ -149,6 +149,23 @@ const f = document.getElementById('f');
 const post = (m) => f.contentWindow && f.contentWindow.postMessage(m, '*');
 f.addEventListener('load', () => {
   post({ type: 'oura.init', mode: MODE, dryRun: true });
+  // Fake health ingredients so screens that show them render with values.
+  const now = Date.now();
+  post({ type: 'oura.healthSnapshot', snapshot: { source: 'mock', device: { model: 'Oura Ring 5 (가상)', firmware: 'mock', serial: 'MOCK-0000' }, latest: {
+    heart: { kind: 'heart', t: now - 18000, bpm: 72, ibiMs: 833 },
+    hrv: { kind: 'hrv', t: now - 120000, rmssdMs: 46, bpm: 70 },
+    skinTemp: { kind: 'skinTemp', t: now - 40000, celsius: 33.8 },
+    motion: { kind: 'motion', t: now - 25000, intensity: 'low', seconds: 12, orientation: 3 },
+    wear: { kind: 'wear', t: now - 600000, worn: true },
+    activity: { kind: 'activity', t: now - 25000, met: 1.4 },
+    battery: { kind: 'battery', t: now - 60000, percent: 76 },
+  } } });
+  let beatT = now - 18000;
+  setInterval(() => {
+    const ibi = Math.round(60000 / (72 + Math.sin(beatT / 9000) * 5));
+    beatT += ibi;
+    post({ type: 'oura.health', event: { kind: 'heart', t: beatT, bpm: Math.round(60000 / ibi), ibiMs: ibi } });
+  }, 800);
   setInterval(() => {
     const t = Date.now(), samples = [];
     for (let k = 0; k < 3; k++) {
