@@ -45,6 +45,13 @@ export function GestureIcon({ kind, className }: { kind: Kind; className?: strin
           <path d="M24 9V3.5M33.5 12.5l3.6-3.8M14.5 12.5l-3.6-3.8M38 21h4.8M10 21H5.2" strokeWidth="2.2" />
         </>
       )}
+      {(kind === 'swipe_left' || kind === 'swipe_right') && (
+        <g transform={kind === 'swipe_right' ? 'matrix(-1 0 0 1 48 0)' : undefined}>
+          <Ring />
+          <path d="M40 9H12M17 4l-5 5 5 5" strokeWidth="2.2" />
+          <path d="M42 26h-4M44 32h-5" strokeWidth="1.6" opacity="0.5" />
+        </g>
+      )}
       {kind === 'shake' && (
         <>
           <Ring />

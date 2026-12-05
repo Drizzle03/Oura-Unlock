@@ -41,14 +41,29 @@ type LabMessage =
   | { type: 'ring.reconnect' }
   | { type: 'record.start'; label: string }
   | { type: 'record.stop' }
-  | { type: 'gestures.config'; config: Partial<Omit<GestureConfig, 'tilt'>> & { tilt?: Partial<GestureConfig['tilt']> } }
-  | { type: 'gestures.calibrate'; step: CalibrationStep };
+  | {
+      type: 'gestures.config';
+      config: Partial<Omit<GestureConfig, 'tilt' | 'swipe'>> & { tilt?: Partial<GestureConfig['tilt']>; swipe?: Partial<GestureConfig['swipe']> };
+    }
+  | { type: 'gestures.calibrate'; step: CalibrationStep }
+  | { type: 'gestures.recordSwipe'; dir: 'left' | 'right' };
 
 /** Per-ring gesture tuning kept by the bridge (Lab-only, outside the shared contract). */
 export interface GestureConfig {
   tilt: { sideAxis: 'x' | 'y' | 'z'; upAxis: 'x' | 'y' | 'z'; invert: boolean; fireDeg: number; ref?: TiltRef | null };
   flickG: number;
   shakeG: number;
+  swipe: { left?: SwipeProfile | null; right?: SwipeProfile | null; thresholdG: number };
+}
+export interface SwipeProfile {
+  axis: { x: number; y: number; z: number };
+  peakG: number;
+}
+export interface SwipeRecordingState {
+  dir: 'left' | 'right';
+  state: 'measuring' | 'done' | 'error';
+  ms?: number;
+  message?: string;
 }
 export type CalibrationStep = 'neutral' | 'right' | 'left';
 export interface CalibrationState {
@@ -146,6 +161,7 @@ export function useBridge() {
     setGestureConfigRaw(c);
   };
   const [calibration, setCalibration] = useState<CalibrationState | null>(null);
+  const [swipeRecording, setSwipeRecording] = useState<SwipeRecordingState | null>(null);
   const setHealth = (h: HealthSnapshot) => {
     healthRef.current = h;
     setHealthRaw(h);
@@ -182,6 +198,9 @@ export function useBridge() {
             break;
           case 'gestures.calibration':
             setCalibration({ step: msg.step, state: msg.state, message: msg.message });
+            break;
+          case 'gestures.swipeRecording':
+            setSwipeRecording({ dir: msg.dir, state: msg.state, ms: msg.ms, message: msg.message });
             break;
           case 'status':
             setStatus({ kind: msg.kind, state: msg.state, message: msg.message });
@@ -331,6 +350,7 @@ export function useBridge() {
     gestureConfigRef,
     rollRef,
     calibration,
+    swipeRecording,
     send,
   };
 }

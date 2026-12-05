@@ -6,14 +6,14 @@ export const BUILTIN_MODES: Mode[] = [
   {
     id: 'ppt',
     name: 'PPT 슬라이드 제어',
-    description: '손을 기울여 발표 슬라이드를 넘깁니다.',
+    description: '손을 왼쪽으로 넘기면 다음 슬라이드, 오른쪽으로 넘기면 이전 슬라이드.',
     category: 'presentation',
     author,
     builtin: true,
     permissions: ['keyboard'],
     bindings: [
-      { gesture: 'tilt_right', action: { type: 'key', key: 'right' }, label: '다음 슬라이드' },
-      { gesture: 'tilt_left', action: { type: 'key', key: 'left' }, label: '이전 슬라이드' },
+      { gesture: 'swipe_left', action: { type: 'key', key: 'right' }, label: '다음 슬라이드' },
+      { gesture: 'swipe_right', action: { type: 'key', key: 'left' }, label: '이전 슬라이드' },
     ],
   },
   {

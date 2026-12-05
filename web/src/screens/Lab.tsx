@@ -16,6 +16,8 @@ const MOTION_LABEL: Record<string, string> = {
   tilt_right: '오른쪽 기울이기',
   flick: '튕기기',
   shake: '흔들기',
+  swipe_left: '왼쪽 넘기기',
+  swipe_right: '오른쪽 넘기기',
 };
 
 const HEALTH_ROWS: { kind: HealthKind; label: string; value: (e: any) => string }[] = [
@@ -161,6 +163,90 @@ function TiltGauge({ bridge, fireDeg }: { bridge: Bridge; fireDeg: number }) {
         <span>오른쪽 {fireDeg}° →</span>
       </span>
     </div>
+  );
+}
+
+/** Records the user's own swipe (손 넘기기) and shows each swipe as it is recognized. */
+function SwipeCard({ bridge }: { bridge: Bridge }) {
+  const { gestureConfig: cfg, swipeRecording: rec, send, connected, status, onGesture } = bridge;
+  const [left, setLeft] = useState(0);
+  const [seen, setSeen] = useState<{ dir: 'left' | 'right'; n: number } | null>(null);
+  const measuring = rec?.state === 'measuring';
+  useEffect(() => {
+    if (!measuring) return setLeft(0);
+    const end = Date.now() + (rec?.ms ?? 6000);
+    const tick = () => setLeft(Math.max(0, Math.ceil((end - Date.now()) / 1000)));
+    tick();
+    const id = window.setInterval(tick, 200);
+    return () => clearInterval(id);
+  }, [measuring, rec?.ms]);
+  useEffect(
+    () =>
+      onGesture((g) => {
+        if (g.gesture === 'swipe_left' || g.gesture === 'swipe_right') setSeen((s) => ({ dir: g.gesture === 'swipe_left' ? 'left' : 'right', n: (s?.n ?? 0) + 1 }));
+      }),
+    [onGesture],
+  );
+  if (!cfg) return null;
+  const live = status?.state === 'streaming';
+  const sw = cfg.swipe;
+  const row = (dir: 'left' | 'right', text: string, done: boolean, enabled: boolean) => (
+    <li className={cn('flex items-center justify-between gap-3 rounded-lg px-4 py-3', done ? 'bg-brand-subtle' : 'bg-surface-raised', !enabled && 'opacity-50')}>
+      <span className="break-keep">{text}</span>
+      <Btn size="sm" variant={done ? 'secondary' : 'primary'} disabled={!connected || !live || measuring || !enabled} onClick={() => send({ type: 'gestures.recordSwipe', dir })}>
+        {measuring && rec?.dir === dir ? `${left}초…` : done ? '다시' : '기록'}
+      </Btn>
+    </li>
+  );
+  return (
+    <section className="flex flex-col gap-4 rounded-xl bg-surface p-5" aria-label="손 넘기기">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-title-sm">손 넘기기</h2>
+        <span className="text-body-sm text-tertiary">{sw.left ? `기록됨${sw.right ? ' · 좌우 모두' : ''}` : '기록 전 (기본값)'}</span>
+      </div>
+      <p className="-mt-2 text-body-sm text-sub break-keep">
+        책장을 넘기듯 손을 옆으로 휙 넘기세요. 넘긴 뒤에는 손을 <b className="font-medium text-foreground">천천히</b> 제자리로 돌리면 돼요. 실제 링은 한 번 기록해야 정확해요.
+      </p>
+      <ol className="flex flex-col gap-2 text-body-md">
+        {row('left', '1. 6초 동안 왼쪽으로 3번 넘기기', !!sw.left, true)}
+        {row('right', '2. (선택) 오른쪽으로 3번 넘기기', !!sw.right, !!sw.left)}
+      </ol>
+      {measuring && <p className="text-body-sm text-mint" role="status">지금 {rec?.dir === 'left' ? '왼쪽' : '오른쪽'}으로 넘기세요! ({left}초)</p>}
+      {rec?.state === 'error' && <p className="text-body-sm text-destructive-foreground" role="alert">{rec.message}</p>}
+      {rec?.state === 'done' && !measuring && <p className="text-body-sm text-mint">기록했어요. 아래에서 바로 확인해 보세요.</p>}
+      <div className={cn('flex items-center justify-between rounded-lg px-4 py-3 text-body-md transition-colors', seen ? 'bg-brand-tint' : 'bg-surface-raised')} aria-live="polite">
+        <span className="text-tertiary">인식 확인</span>
+        <span key={seen?.n} className="animate-in fade-in zoom-in-95 duration-200">
+          {seen ? (seen.dir === 'left' ? '← 왼쪽 넘기기 · 다음 장' : '오른쪽 넘기기 → · 이전 장') : '넘겨 보세요'}
+        </span>
+      </div>
+      <label className="flex flex-col gap-1.5">
+        <span className="flex items-center justify-between text-label-md">
+          넘기기 민감도
+          <span className="text-body-sm text-tertiary tabular-nums">{sw.thresholdG.toFixed(2)} g</span>
+        </span>
+        <input
+          type="range"
+          min={0.12}
+          max={1.2}
+          step={0.02}
+          value={sw.thresholdG}
+          disabled={!connected}
+          onChange={(e) => send({ type: 'gestures.config', config: { swipe: { thresholdG: Number(e.target.value) } } })}
+          className="accent-[var(--color-mint,#94bbb6)]"
+          aria-label="넘기기 민감도"
+        />
+        <span className="flex justify-between text-body-sm text-faint">
+          <span>살짝만 넘겨도</span>
+          <span>크게 넘겨야 인식</span>
+        </span>
+      </label>
+      {sw.left && (
+        <Btn size="sm" variant="ghost" className="self-start" disabled={!connected} onClick={() => send({ type: 'gestures.config', config: { swipe: { left: null } } })}>
+          기록 초기화
+        </Btn>
+      )}
+    </section>
   );
 }
 
@@ -312,6 +398,8 @@ export function Lab() {
         </section>
 
         <GestureCalibrationCard bridge={bridge} />
+
+        <SwipeCard bridge={bridge} />
 
         <HealthCard health={health} fallbackSource={status?.kind} />
 

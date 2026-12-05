@@ -71,7 +71,8 @@ export function DemoSlides({ bridge, onClose, openGame }: { bridge: Bridge; onCl
   useGestures(bridge, (g) => {
     setLastGesture({ id: g, t: Date.now() });
     const now = performance.now();
-    const d: -1 | 0 | 1 = g === 'tilt_left' ? -1 : g === 'tilt_right' || g === 'flick' ? 1 : 0;
+    // Swipe left = turn the page forward (like the PPT template); a held tilt works too.
+    const d: -1 | 0 | 1 = g === 'swipe_right' || g === 'tilt_left' ? -1 : g === 'swipe_left' || g === 'tilt_right' ? 1 : 0;
     let note = '';
     if (d !== 0) {
       if (now - lastNav.current < NAV_COOLDOWN) return;
@@ -441,9 +442,8 @@ function LiveSlide({ bridge, openGame, lastGesture }: SlideProps) {
   const recent = lastGesture && Date.now() - lastGesture.t < 4000 ? lastGesture : null;
   const src = !connected ? '브리지 연결 안 됨' : status?.kind === 'ring' ? 'Oura Ring 5 · 실시간' : '가상 링 · 실시간';
   const map = [
-    { g: 'tilt_right' as const, a: '다음' },
-    { g: 'flick' as const, a: '다음' },
-    { g: 'tilt_left' as const, a: '이전' },
+    { g: 'swipe_left' as const, a: '다음' },
+    { g: 'swipe_right' as const, a: '이전' },
   ];
   return (
     <div className={cn(PAD, 'gap-10 @5xl:flex-row @5xl:items-center')}>

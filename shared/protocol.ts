@@ -28,13 +28,15 @@ export const PERMISSIONS: Record<PermissionId, PermissionInfo> = {
 // ── Gestures ────────────────────────────────────────────────────────────────
 
 /** Gesture ids detectors may emit. Provisional until the gesture set is decided. */
-export type GestureId = 'tilt_left' | 'tilt_right' | 'flick' | 'shake';
+export type GestureId = 'tilt_left' | 'tilt_right' | 'flick' | 'shake' | 'swipe_left' | 'swipe_right';
 
 export const GESTURES: Record<GestureId, { label: string }> = {
   tilt_left: { label: '왼쪽으로 기울이기' },
   tilt_right: { label: '오른쪽으로 기울이기' },
   flick: { label: '손가락 튕기기' },
   shake: { label: '손 흔들기' },
+  swipe_left: { label: '왼쪽으로 넘기기' },
+  swipe_right: { label: '오른쪽으로 넘기기' },
 };
 
 // ── Actions ─────────────────────────────────────────────────────────────────
@@ -137,7 +139,8 @@ export const PLUGIN_UI_API = 'see comment above PLUGIN_UI_API in shared/protocol
  * docs can use the same source.
  */
 export const SCRIPT_API = `
-// Gestures detected by the bridge (ids: ${'tilt_left | tilt_right | flick | shake'})
+// Gestures detected by the bridge (ids: ${'tilt_left | tilt_right | flick | shake | swipe_left | swipe_right'})
+//   swipe_left / swipe_right: the hand sweeps sideways (like turning a page); learned per user in the Sensor Lab
 ring.on(gesture: GestureId, handler: () => void): void
 // Raw accelerometer samples, ~50 Hz, raw counts (about 1024 per 1 g, measured on Ring 5)
 ring.onSample(handler: (s: { t: number; x: number; y: number; z: number }) => void): void

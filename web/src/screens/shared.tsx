@@ -73,6 +73,8 @@ export const GESTURE_DO: Record<string, string> = {
   tilt_right: '오른쪽으로 기울여',
   flick: '손가락으로 튕겨',
   shake: '흔들어',
+  swipe_left: '왼쪽으로 넘겨',
+  swipe_right: '오른쪽으로 넘겨',
 };
 
 /** Korean subject particle (이/가) for the word's last syllable. */

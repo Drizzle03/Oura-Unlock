@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { calibratedRoll, fireDegFor, isTiltRef, norm, solveRight, type TiltRef, type Vec } from '../../../shared/tilt.ts';
 import { DATA_DIR, readJson, writeJsonAtomic } from '../storage.ts';
 import type { Sample } from '../types.ts';
+import type { SwipeProfile } from './swipe.ts';
 
 type Axis = 'x' | 'y' | 'z';
 
@@ -22,6 +23,8 @@ export interface GestureConfig {
   flickG: number;
   /** Shake: swing amplitude (g) per direction change. Higher = harder to trigger by accident. */
   shakeG: number;
+  /** Swipe (손 넘기기): directions learned in the Lab (`right` defaults to the mirror of `left`). */
+  swipe: { left?: SwipeProfile; right?: SwipeProfile; thresholdG: number };
 }
 
 export const DEFAULT_GESTURES: GestureConfig = {
@@ -29,7 +32,11 @@ export const DEFAULT_GESTURES: GestureConfig = {
   flickG: 0.14,
   // 0.35 g fired constantly on the real ring while still; start stricter.
   shakeG: 0.6,
+  swipe: { thresholdG: 0.35 },
 };
+
+const isProfile = (v: any): v is SwipeProfile =>
+  !!v && !!v.axis && [v.axis.x, v.axis.y, v.axis.z, v.peakG].every((n) => typeof n === 'number' && Number.isFinite(n));
 
 const FILE = join(DATA_DIR, 'gestures.json');
 
@@ -37,7 +44,10 @@ export function loadGestureConfig(): GestureConfig {
   const c = readJson<Partial<GestureConfig>>(FILE, {});
   const tilt = { ...DEFAULT_GESTURES.tilt, ...(c.tilt ?? {}) };
   if (!isTiltRef(tilt.ref)) delete tilt.ref;
-  return { ...DEFAULT_GESTURES, ...c, tilt };
+  const swipe = { ...DEFAULT_GESTURES.swipe, ...(c.swipe ?? {}) };
+  if (!isProfile(swipe.left)) delete swipe.left;
+  if (!isProfile(swipe.right)) delete swipe.right;
+  return { ...DEFAULT_GESTURES, ...c, tilt, swipe };
 }
 
 export function saveGestureConfig(c: GestureConfig): void {
@@ -61,10 +71,16 @@ export function mergeGestureConfig(base: GestureConfig, patch: unknown): Gesture
   };
   // The ref only comes from calibration (server side); the Lab can only clear it.
   if (base.tilt.ref && t.ref !== null) tilt.ref = base.tilt.ref;
+  // Swipe directions likewise come only from recording; `left: null` clears both, `right: null` only the right.
+  const w = (p.swipe && typeof p.swipe === 'object' ? p.swipe : {}) as Record<string, any>;
+  const swipe: GestureConfig['swipe'] = { thresholdG: clamp(num(w.thresholdG, base.swipe.thresholdG), 0.12, 1.2) };
+  if (base.swipe.left && w.left !== null) swipe.left = base.swipe.left;
+  if (base.swipe.right && w.left !== null && w.right !== null) swipe.right = base.swipe.right;
   return {
     tilt,
     flickG: clamp(num(p.flickG, base.flickG), 0.06, 0.6),
     shakeG: clamp(num(p.shakeG, base.shakeG), 0.2, 1.5),
+    swipe,
   };
 }
 

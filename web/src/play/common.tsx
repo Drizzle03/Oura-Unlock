@@ -8,7 +8,7 @@ import type { GestureId } from '../../../shared/protocol.ts';
 import type { Bridge, GestureEvent } from '../bridge';
 import { cn } from '@/lib/utils';
 
-export const GESTURE_IDS: GestureId[] = ['tilt_left', 'tilt_right', 'flick', 'shake'];
+export const GESTURE_IDS: GestureId[] = ['tilt_left', 'tilt_right', 'flick', 'shake', 'swipe_left', 'swipe_right'];
 
 /** localStorage that never throws (private mode, blocked storage). */
 export const store = {

@@ -2,7 +2,9 @@ import { createServer } from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { AiBuilder } from './ai/builder.ts';
 import { createDetectors } from './gestures/index.ts';
+import { learnSwipe, swipeThresholdFor } from './gestures/swipe.ts';
 import { TiltHoldDetector } from './gestures/tilt.ts';
+import { dot } from '../../shared/tilt.ts';
 import { TiltCalibrator, loadGestureConfig, mergeGestureConfig, saveGestureConfig } from './gestures/config.ts';
 import { HealthStore } from './health/store.ts';
 import { ModeEngine } from './modes/engine.ts';
@@ -18,6 +20,9 @@ const KEY_FILE = process.env.OURA_KEY_FILE ?? `${process.env.HOME}/open_oura/our
 let gestureConfig = loadGestureConfig();
 let detectors = createDetectors(gestureConfig);
 const calibrator = new TiltCalibrator();
+/** Samples collected while the Lab records swipes (null = not recording). */
+let swipeRecording: Sample[] | null = null;
+const SWIPE_RECORD_MS = 6000;
 function applyGestureConfig(next: typeof gestureConfig): void {
   gestureConfig = next;
   saveGestureConfig(next);
@@ -58,13 +63,22 @@ function onSample(s: Sample): void {
   recorder.write(s);
   engine.onSample(s);
   calibrator.feed(s);
+  swipeRecording?.push(s);
   for (const d of detectors) {
     const g = d.update(s);
     if (g) onGesture(g);
   }
 }
 
+// A swipe's sweep and the hand coming back can also look like a flick or a shake; the swipe wins.
+const SWIPE_SHADOW_MS = 800;
+let lastSwipeAt = -Infinity;
+
 function onGesture(g: GestureEvent): void {
+  if (g.gesture === 'swipe_left' || g.gesture === 'swipe_right') lastSwipeAt = g.t;
+  else if ((g.gesture === 'flick' || g.gesture === 'shake') && g.t - lastSwipeAt < SWIPE_SHADOW_MS) return;
+  // While the Lab records swipes, the practice swipes must not drive the active mode (e.g. flip slides).
+  if (swipeRecording) return;
   console.log('[gesture]', g.gesture, g.detail ?? '');
   broadcast({ type: 'gesture', ...g });
   engine.onGesture(g.gesture);
@@ -201,6 +215,31 @@ wss.on('connection', (ws) => {
             }
           })
           .catch((e: Error) => reply({ state: 'error', message: e.message }));
+        break;
+      }
+      case 'gestures.recordSwipe': {
+        // Lab "손 넘기기 기록": the user swipes the same way ~3 times in SWIPE_RECORD_MS.
+        const dir: 'left' | 'right' = msg.dir === 'right' ? 'right' : 'left';
+        const reply = (m: object) => ws.readyState === ws.OPEN && ws.send(JSON.stringify({ type: 'gestures.swipeRecording', dir, ...m }));
+        if (swipeRecording) return void reply({ state: 'error', message: '이미 기록 중이에요.' });
+        if (dir === 'right' && !gestureConfig.swipe.left) return void reply({ state: 'error', message: '먼저 왼쪽 넘기기를 기록해 주세요.' });
+        swipeRecording = [];
+        reply({ state: 'measuring', ms: SWIPE_RECORD_MS });
+        setTimeout(() => {
+          const rec = swipeRecording ?? [];
+          swipeRecording = null;
+          try {
+            if (rec.length < 50) throw new Error('링 데이터가 들어오지 않아요. 실제 링 연결을 확인해 주세요.');
+            const profile = learnSwipe(rec);
+            const left = dir === 'left' ? profile : gestureConfig.swipe.left!;
+            const right = dir === 'right' ? profile : undefined;
+            if (right && dot(right.axis, left.axis) > 0.3) throw new Error('왼쪽 넘기기와 같은 방향으로 인식됐어요. 오른쪽으로 넘겨 주세요.');
+            applyGestureConfig({ ...gestureConfig, swipe: { left, ...(right ? { right } : {}), thresholdG: swipeThresholdFor(left, right) } });
+            reply({ state: 'done' });
+          } catch (e) {
+            reply({ state: 'error', message: (e as Error).message });
+          }
+        }, SWIPE_RECORD_MS);
         break;
       }
       case 'record.start':
