@@ -1,4 +1,4 @@
-import type { Mode } from '../../shared/protocol.ts';
+import type { GestureId, Mode } from '../../shared/protocol.ts';
 import type { Category } from './ui/assets';
 
 /** Fake community feed until there is a real backend. */
@@ -41,7 +41,12 @@ export interface CommunityPost {
   /** One-line summary for compact cards. */
   summary: string;
   mode: Mode;
+  /** What the mode's script does on each gesture it listens for (ring.on), for the apply screen's test card. */
+  scriptGestures?: Partial<Record<GestureId, string>>;
 }
+
+/** The community post a saved mode came from, if any. */
+export const postForMode = (mode: Mode) => POSTS.find((p) => savedModeId(p) === mode.id || p.mode.id === mode.id);
 
 /** Id a community mode is saved under, so adding it again replaces the copy. */
 export const savedModeId = (post: CommunityPost) => `c-${post.id}`;
@@ -148,6 +153,7 @@ export const POSTS: CommunityPost[] = [
     downloads: 610,
     filter: 'entertainment',
     summary: '흔들어서 고양이에게 간식 주기',
+    scriptGestures: { shake: '간식 주기' },
     mode: {
       id: 'cat',
       name: '미니 고양이 게임',
@@ -173,6 +179,7 @@ export const POSTS: CommunityPost[] = [
     filter: 'daily',
     thumb: 'presentation',
     summary: '제스처로 PPT 슬라이드 넘기기',
+    scriptGestures: { flick: '다음 장 · 두 번이면 처음 장' },
     mode: {
       id: 'ppt',
       name: 'PPT 발표 리모컨',
@@ -336,6 +343,7 @@ export const POSTS: CommunityPost[] = [
     downloads: 702,
     filter: 'activity',
     summary: '튕길 때마다 세트 수 기록',
+    scriptGestures: { flick: '세트 기록' },
     mode: {
       id: 'sets',
       name: '운동 세트 카운터',

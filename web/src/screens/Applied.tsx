@@ -1,17 +1,43 @@
 /** 04-2 링 적용 완료: success orb + live gesture test (lights up as the ring's gestures arrive). */
 import { useEffect, useState } from 'react';
-import { GESTURES, type GestureId } from '../../../shared/protocol.ts';
+import { GESTURES, type GestureId, type Mode } from '../../../shared/protocol.ts';
 import { toast } from 'sonner';
+import { postForMode } from '../community';
 import { useProfile, useShared } from '../local';
-import { useApp } from '../nav';
+import { useApp, type App } from '../nav';
 import { useGestures } from '../play/common';
 import { A, SUCCESS } from '../ui/assets';
 import { Btn, Glyph } from '../ui/kit';
 import { cn } from '@/lib/utils';
 import { BottomBar, GESTURE_DO, iGa, ringInfo } from './shared';
 
+const SCRIPT_GESTURE = /ring\.on\(\s*['"`](tilt_left|tilt_right|flick|shake)['"`]/g;
+
+/** Every gesture the mode reacts to: its bindings, then gestures only its script listens for. */
+function testGestures(mode: Mode): { gesture: GestureId; label: string }[] {
+  const list = mode.bindings.map((b) => ({ gesture: b.gesture, label: b.label }));
+  const hints = postForMode(mode)?.scriptGestures ?? {};
+  for (const [, g] of (mode.script ?? '').matchAll(SCRIPT_GESTURE)) {
+    const gesture = g as GestureId;
+    if (!list.some((t) => t.gesture === gesture)) list.push({ gesture, label: hints[gesture] ?? '스크립트 동작' });
+  }
+  return list;
+}
+
+/** The template's own next step (its screen, a play view, or the presenter flow); null = just go to My Templates. */
+function nextStep(mode: Mode, app: App): { label: string; run: () => void } | null {
+  if (mode.uiHash) return { label: mode.uiTitle ?? `${mode.name} 열기`, run: () => app.openScreen(mode) };
+  if (postForMode(mode)?.id === 'rhythm') return { label: '플레이 화면 열기', run: () => app.openPlay('rhythm') };
+  if (mode.category === 'presentation') return { label: '노트북 연결하고 발표 시작', run: () => app.go({ name: 'laptop' }) };
+  if (mode.category === 'game' && mode.bindings.some((b) => b.action.type === 'key')) {
+    return { label: '링 게임으로 연습하기', run: () => app.openPlay('game') };
+  }
+  return null;
+}
+
 export function Applied({ modeId }: { modeId: string }) {
-  const { bridge, go } = useApp();
+  const app = useApp();
+  const { bridge, go } = app;
   const { profile } = useProfile();
   const shared = useShared();
   const { modeState, permissionRequest } = bridge;
@@ -33,7 +59,9 @@ export function Applied({ modeId }: { modeId: string }) {
     return () => clearTimeout(t);
   }, [last, seen]);
 
-  const bindings = mode?.bindings ?? [];
+  const bindings = mode ? testGestures(mode) : [];
+  const next = mode ? nextStep(mode, app) : null;
+  const toTemplates = () => go({ name: 'templates', notice: mode && active ? `‘${mode.name}’${iGa(mode.name)} 저장되고 링에 적용됐어요` : undefined });
   const first = bindings.find((b) => !seen[b.gesture]) ?? bindings[0];
   const waiting = !active;
 
@@ -93,10 +121,12 @@ export function Applied({ modeId }: { modeId: string }) {
         )}
       </div>
       <BottomBar className="mt-auto flex-col items-center gap-2 pt-10">
-        <Btn className="w-full" onClick={() => go({ name: 'laptop' })}>
-          노트북 연결하고 발표 시작
-        </Btn>
-        <Btn variant="secondary" className="w-full" onClick={() => go({ name: 'templates', notice: mode && active ? `‘${mode.name}’${iGa(mode.name)} 저장되고 링에 적용됐어요` : undefined })}>
+        {next && (
+          <Btn className="w-full" onClick={next.run}>
+            {next.label}
+          </Btn>
+        )}
+        <Btn variant={next ? 'secondary' : undefined} className="w-full" onClick={toTemplates}>
           My Templates에서 보기
         </Btn>
         <Btn
