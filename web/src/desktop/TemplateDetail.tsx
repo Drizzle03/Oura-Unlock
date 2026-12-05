@@ -24,8 +24,8 @@ export function DesktopTemplateDetail({ target }: { target: DetailTarget }) {
       </Page>
     );
   }
-  const { post, mode, installed, active, category, liked, toggleLike, handle, byAuthor, isRhythm, tags, saved, follows } = d;
-  const screenTag = isRhythm ? '플레이 화면 보기' : mode.uiHash && installed ? (mode.uiTitle ?? '화면 열기') : undefined;
+  const { post, mode, installed, active, category, liked, toggleLike, handle, byAuthor, isDodge, tags, saved, follows } = d;
+  const screenTag = isDodge ? '게임 바로 하기' : mode.uiHash && installed ? (mode.uiTitle ?? '화면 열기') : undefined;
   const stats = post
     ? [
         { value: formatCount(post.downloads), label: '가져오기' },
@@ -45,14 +45,14 @@ export function DesktopTemplateDetail({ target }: { target: DetailTarget }) {
         {/* left */}
         <div className="flex w-[600px] max-w-[55%] shrink-0 flex-col gap-5">
           <div className="relative aspect-[600/380] overflow-hidden rounded-[20px] bg-[linear-gradient(152deg,#567b73_0%,#0e1111_71.4%)]">
-            {isRhythm ? (
-              <img src={PC.rhythmHero} alt="" aria-hidden className="absolute inset-0 size-full object-cover" />
+            {isDodge ? (
+              <img src={PC.dodgeHero} alt="" aria-hidden className="absolute inset-0 size-full object-cover" />
             ) : (
               <Glyph src={category === 'entertainment' ? A.game72 : THUMB_ICON[category]} size={72} className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2" />
             )}
             {screenTag && (
               <button
-                onClick={isRhythm ? () => openPlay('rhythm') : () => openScreen(mode)}
+                onClick={isDodge ? () => openPlay('dodge') : () => openScreen(mode)}
                 className="absolute right-4 bottom-4 flex items-center gap-1 rounded-[14px] bg-[rgb(9_11_12/0.6)] px-3 py-1.5 text-label-sm text-white backdrop-blur-[6px] transition-transform hover:bg-[rgb(9_11_12/0.75)] active:scale-95"
               >
                 {screenTag}

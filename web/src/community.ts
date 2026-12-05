@@ -51,31 +51,6 @@ export const postForMode = (mode: Mode) => POSTS.find((p) => savedModeId(p) === 
 /** Id a community mode is saved under, so adding it again replaces the copy. */
 export const savedModeId = (post: CommunityPost) => `c-${post.id}`;
 
-const DOUBLE_FLICK = `// 한 번 튕기면 다음 슬라이드, 빠르게 두 번 튕기면 처음 슬라이드로
-let timer = null;
-ring.on('flick', () => {
-  if (timer) {
-    clearTimeout(timer);
-    timer = null;
-    actions.key('home', [], '처음 슬라이드');
-    return;
-  }
-  timer = setTimeout(() => {
-    timer = null;
-    actions.key('right', [], '다음 슬라이드');
-  }, 350);
-});`;
-
-const RHYTHM = `// 링을 빠르게 내리치면(가속도 급변) 스페이스 = 노트 치기
-let last = 0;
-ring.onSample((s) => {
-  const g = Math.sqrt(s.x * s.x + s.y * s.y + s.z * s.z) / 1024;
-  if (g > 1.8 && s.t - last > 120) {
-    last = s.t;
-    actions.key('space', [], '노트 치기');
-  }
-});`;
-
 const CAT = `// 손을 흔들 때마다 고양이에게 간식! 5번 모으면 알림
 let snacks = 0;
 ring.on('shake', () => {
@@ -88,30 +63,29 @@ ring.on('shake', () => {
 
 export const POSTS: CommunityPost[] = [
   {
-    id: 'rhythm',
+    id: 'dodge',
     handle: 'hyeonseo',
     avatarColor: '#8e6fd1',
-    title: '리듬게임 컨트롤러',
-    tags: ['Game', '컨트롤러', 'ios', '버전2'],
-    description: '손목을 내리치는 순간을 잡아서 노트를 칩니다. 기울이면 좌우 레인 이동.',
+    title: '장애물 피하기 게임',
+    tags: ['Game', '기울이기', '미니게임'],
+    description: '링 낀 손을 좌우로 기울이면 빛의 링이 그대로 따라 움직여요. 떨어지는 장애물을 피하고 빛 구슬을 모으세요. 맥 게임의 ← → 키로도 쓸 수 있어요.',
     likes: 1200,
     downloads: 1280,
     filter: 'entertainment',
-    summary: '기울여서 레인 이동, 내리쳐서 노트',
+    summary: '좌우로 기울여서 장애물 피하기',
     mode: {
-      id: 'rhythm',
-      name: '리듬게임 컨트롤러',
-      description: '손목을 내리치면 노트를 치고, 기울이면 레인을 옮겨요.',
+      id: 'dodge',
+      name: '장애물 피하기 게임',
+      description: '손을 좌우로 기울여 장애물을 피해요. 맥에서는 ← → 키로 동작해요.',
       category: 'game',
       author: '@hyeonseo',
       builtin: false,
       permissions: ['keyboard'],
-      tags: ['Game', '컨트롤러', 'ios', '버전2'],
+      tags: ['Game', '기울이기', '미니게임'],
       bindings: [
-        { gesture: 'tilt_left', action: { type: 'key', key: 'left' }, label: '왼쪽 레인' },
-        { gesture: 'tilt_right', action: { type: 'key', key: 'right' }, label: '오른쪽 레인' },
+        { gesture: 'tilt_left', action: { type: 'key', key: 'left' }, label: '왼쪽으로 피하기' },
+        { gesture: 'tilt_right', action: { type: 'key', key: 'right' }, label: '오른쪽으로 피하기' },
       ],
-      script: RHYTHM,
     },
   },
   {
@@ -171,30 +145,27 @@ export const POSTS: CommunityPost[] = [
     id: 'ppt',
     handle: 'minjae',
     avatarColor: '#5f8f80',
-    title: 'PPT 발표 리모컨 (더블 튕기기)',
+    title: 'PPT 발표 리모컨 (손 넘기기)',
     tags: ['PPT', 'Keynote', '발표'],
-    description: '튕기면 다음 장, 빠르게 두 번 튕기면 처음 장으로. 기울여서 앞뒤 이동도 돼요.',
+    description: '책장을 넘기듯 손을 왼쪽으로 넘기면 다음 장, 오른쪽으로 넘기면 이전 장. Keynote·PowerPoint·구글 슬라이드 모두 돼요.',
     likes: 982,
     downloads: 720,
     filter: 'daily',
     thumb: 'presentation',
-    summary: '제스처로 PPT 슬라이드 넘기기',
-    scriptGestures: { flick: '다음 장 · 두 번이면 처음 장' },
+    summary: '손을 넘겨서 PPT 슬라이드 넘기기',
     mode: {
       id: 'ppt',
       name: 'PPT 발표 리모컨',
-      description: '튕기기 한 번은 다음 장, 두 번은 처음 장. 기울여서 앞뒤로.',
+      description: '왼쪽으로 넘기면 다음 장, 오른쪽으로 넘기면 이전 장.',
       category: 'presentation',
       author: '@minjae',
       builtin: false,
       permissions: ['keyboard'],
       tags: ['PPT', 'Keynote', '발표'],
       bindings: [
-        { gesture: 'tilt_left', action: { type: 'key', key: 'left' }, label: '이전 슬라이드' },
-        { gesture: 'tilt_right', action: { type: 'key', key: 'right' }, label: '다음 슬라이드' },
-        { gesture: 'shake', action: { type: 'key', key: 'b' }, label: '화면 검게' },
+        { gesture: 'swipe_left', action: { type: 'key', key: 'right' }, label: '다음 슬라이드' },
+        { gesture: 'swipe_right', action: { type: 'key', key: 'left' }, label: '이전 슬라이드' },
       ],
-      script: DOUBLE_FLICK,
     },
   },
   {

@@ -58,6 +58,8 @@ export class TiltReader {
   private calib: { until: number; n: number; roll: number; pitch: number; done: (ok: boolean) => void } | null = null;
 
   private labRoll = 0;
+  /** "가운데 맞추기" on top of the Lab calibration (this view only). */
+  private labOffset = 0;
 
   constructor(
     private samples: RefObject<Sample[]>,
@@ -96,7 +98,7 @@ export class TiltReader {
       // Keep the last angle while the wrist is bent too far to read roll.
       const r = calibratedRoll(this.g, lab.ref);
       if (r !== null) this.labRoll = lab.invert ? -r : r;
-      this.roll = this.primed ? this.labRoll : 0;
+      this.roll = this.primed ? this.labRoll - this.labOffset : 0;
     } else this.roll = this.primed ? wrap(rawRoll - this.settings.offsetRoll) : 0;
     this.pitch = this.primed ? rawPitch - this.settings.offsetPitch : 0;
     const a = (this.settings.axis === 'roll' ? this.roll : this.pitch) * (this.settings.invert ? -1 : 1);
@@ -125,6 +127,14 @@ export class TiltReader {
 
   /** Hold still for `ms`; the average pose becomes neutral. Resolves false without samples. */
   calibrate(ms = 1000): Promise<boolean> {
+    if (this.labCalibrated) {
+      return new Promise((done) =>
+        setTimeout(() => {
+          this.labOffset = this.labRoll;
+          done(this.live);
+        }, ms),
+      );
+    }
     return new Promise((done) => {
       this.calib = { until: performance.now() + ms, n: 0, roll: 0, pitch: 0, done };
     });

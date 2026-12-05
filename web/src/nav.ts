@@ -40,7 +40,7 @@ export const isRoot = (r: Route) => r.name === 'home' || r.name === 'custom' || 
 export const WITH_TAB_BAR: RouteName[] = ['home', 'custom', 'community', 'profile', 'templates'];
 
 /** Full-viewport views outside the phone column. */
-export type Play = 'game' | 'slides' | 'rhythm';
+export type Play = 'game' | 'slides' | 'dodge';
 
 export interface App {
   bridge: Bridge;

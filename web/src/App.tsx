@@ -14,7 +14,7 @@ import { AppContext, ROOTS, WITH_TAB_BAR, isRoot, type App as AppApi, type Play,
 import { PermissionDialog } from './PermissionDialog';
 import { DemoSlides } from './play/DemoSlides';
 import { PluginScreen } from './play/PluginScreen';
-import { RhythmGame } from './play/RhythmGame';
+import { DodgeGame } from './play/DodgeGame';
 import { RingGame } from './play/RingGame';
 import { Applied } from './screens/Applied';
 import { Community } from './screens/Community';
@@ -321,7 +321,7 @@ export function App() {
             </div>
           )}
           {play === 'game' && <RingGame bridge={bridge} onClose={() => setPlay(null)} />}
-          {play === 'rhythm' && <RhythmGame bridge={bridge} onClose={() => setPlay(null)} />}
+          {play === 'dodge' && <DodgeGame bridge={bridge} onClose={() => setPlay(null)} />}
           {play === 'slides' && <DemoSlides bridge={bridge} onClose={() => setPlay(null)} openGame={() => setPlay('game')} />}
           {screen && !play && <PluginScreen key={screen.id} bridge={bridge} mode={screen} onClose={() => setScreen(null)} />}
         </PortalContainer.Provider>

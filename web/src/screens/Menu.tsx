@@ -8,7 +8,7 @@ import { useProfile, useShared } from '../local';
 import { useApp, type Route } from '../nav';
 import { GestureIcon } from '../play/icons';
 import { GAME_NAME } from '../play/RingGame';
-import { RHYTHM_NAME } from '../play/RhythmGame';
+import { DODGE_NAME } from '../play/DodgeGame';
 import { A } from '../ui/assets';
 import { Glyph, Logo, TOP_INSET } from '../ui/kit';
 import { cn } from '@/lib/utils';
@@ -98,9 +98,9 @@ export function MenuPanel({ open, onClose }: { open: boolean; onClose: () => voi
         )}
 
         <h2 className={sectionTitle}>바로 체험</h2>
-        <button onClick={() => (onClose(), openPlay('rhythm'))} className={cn(row, 'gap-4 py-3')}>
-          <GestureIcon kind="flick" className="size-6 text-mint-strong" />
-          리듬 게임 · {RHYTHM_NAME}
+        <button onClick={() => (onClose(), openPlay('dodge'))} className={cn(row, 'gap-4 py-3')}>
+          <GestureIcon kind="tilt" className="size-6 text-mint-strong" />
+          {DODGE_NAME}
         </button>
         <button onClick={() => (onClose(), openPlay('game'))} className={cn(row, 'gap-4 py-3')}>
           <GestureIcon kind="tilt" className="size-6 text-mint-strong" />

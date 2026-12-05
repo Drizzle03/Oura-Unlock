@@ -6,7 +6,7 @@ import { useProfile } from '../local';
 import { useApp, type Route } from '../nav';
 import { GestureIcon } from '../play/icons';
 import { GAME_NAME } from '../play/RingGame';
-import { RHYTHM_NAME } from '../play/RhythmGame';
+import { DODGE_NAME } from '../play/DodgeGame';
 import { ringInfo } from '../screens/shared';
 import { A, PC } from '../ui/assets';
 import { Glyph, Logo } from '../ui/kit';
@@ -74,9 +74,9 @@ export function Sidebar() {
         )}
 
         <h2 className="pt-6 pb-1.5 pl-3 text-label-sm text-tertiary">바로 체험</h2>
-        <button onClick={() => openPlay('rhythm')} className={cn(subRow, 'text-sub hover:bg-white/[0.03]')}>
-          <GestureIcon kind="flick" className="size-5 shrink-0 text-mint-strong" />
-          <span className="truncate">리듬 게임 · {RHYTHM_NAME}</span>
+        <button onClick={() => openPlay('dodge')} className={cn(subRow, 'text-sub hover:bg-white/[0.03]')}>
+          <GestureIcon kind="tilt" className="size-5 shrink-0 text-mint-strong" />
+          <span className="truncate">{DODGE_NAME}</span>
         </button>
         <button onClick={() => openPlay('game')} className={cn(subRow, 'text-sub hover:bg-white/[0.03]')}>
           <GestureIcon kind="tilt" className="size-5 shrink-0 text-mint-strong" />

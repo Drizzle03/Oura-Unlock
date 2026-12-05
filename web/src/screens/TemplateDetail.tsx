@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { GESTURES, type Mode } from '../../../shared/protocol.ts';
 import { Badge } from '@/components/ui/badge';
 import { CodeView } from '../CodeView';
-import { CATEGORY_NAME, POSTS, postCategory, savedModeId, type CommunityPost } from '../community';
+import { CATEGORY_NAME, POSTS, postCategory, postForMode, savedModeId, type CommunityPost } from '../community';
 import { useLikes } from '../likes';
 import { useFollows, useProfile, useSaved } from '../local';
 import { GRANT_STATUS_LABEL, GRANT_STATUS_VARIANT, describeAction, grantStatus } from '../modes';
@@ -71,9 +71,10 @@ export function useTemplateDetail(target: DetailTarget) {
   const hasGrant = !!modeState?.grants.some((g) => g.modeId === mode.id);
   const handle = post ? post.handle : mode.author.replace(/^@/, '');
   const byAuthor = post ? POSTS.filter((p) => p.handle === post.handle).length : 0;
-  const isRhythm = post?.id === 'rhythm';
+  // The dodge template comes with its own in-app game (also when opened from My Templates).
+  const isDodge = (post ?? postForMode(mode))?.id === 'dodge';
   const tags = post?.tags ?? mode.tags ?? [];
-  return { post, mode, installed, active, category, likeId, liked, toggleLike: () => toggle(likeId), gs, hasGrant, handle, byAuthor, isRhythm, tags, saved, follows };
+  return { post, mode, installed, active, category, likeId, liked, toggleLike: () => toggle(likeId), gs, hasGrant, handle, byAuthor, isDodge, tags, saved, follows };
 }
 
 export function TemplateDetail({ target }: { target: DetailTarget }) {
@@ -88,7 +89,7 @@ export function TemplateDetail({ target }: { target: DetailTarget }) {
       </>
     );
   }
-  const { post, mode, installed, active, category, liked, toggleLike, gs, hasGrant, handle, byAuthor, isRhythm, tags, saved, follows } = d;
+  const { post, mode, installed, active, category, liked, toggleLike, gs, hasGrant, handle, byAuthor, isDodge, tags, saved, follows } = d;
 
   return (
     <div className="flex min-h-full flex-col">
@@ -97,9 +98,9 @@ export function TemplateDetail({ target }: { target: DetailTarget }) {
         <Hero
           category={category}
           label={post ? CATEGORY_NAME[post.filter] : CATEGORY_NAME[category]}
-          art={isRhythm ? A.rhythmArt : undefined}
-          tag={isRhythm ? '플레이 화면 보기' : mode.uiHash && installed ? (mode.uiTitle ?? '화면 열기') : undefined}
-          onTag={isRhythm ? () => openPlay('rhythm') : () => openScreen(mode)}
+          art={isDodge ? A.dodgeArt : undefined}
+          tag={isDodge ? '게임 바로 하기' : mode.uiHash && installed ? (mode.uiTitle ?? '화면 열기') : undefined}
+          onTag={isDodge ? () => openPlay('dodge') : () => openScreen(mode)}
         />
 
         <div className="flex flex-col gap-3">

@@ -11,7 +11,7 @@ import { Btn, Glyph } from '../ui/kit';
 import { cn } from '@/lib/utils';
 import { BottomBar, GESTURE_DO, iGa, ringInfo } from './shared';
 
-const SCRIPT_GESTURE = /ring\.on\(\s*['"`](tilt_left|tilt_right|flick|shake)['"`]/g;
+const SCRIPT_GESTURE = /ring\.on\(\s*['"`](tilt_left|tilt_right|flick|shake|swipe_left|swipe_right)['"`]/g;
 
 /** Every gesture the mode reacts to: its bindings, then gestures only its script listens for. */
 function testGestures(mode: Mode): { gesture: GestureId; label: string }[] {
@@ -27,7 +27,7 @@ function testGestures(mode: Mode): { gesture: GestureId; label: string }[] {
 /** The template's own next step (its screen, a play view, or the presenter flow); null = just go to My Templates. */
 function nextStep(mode: Mode, app: App): { label: string; run: () => void } | null {
   if (mode.uiHash) return { label: mode.uiTitle ?? `${mode.name} 열기`, run: () => app.openScreen(mode) };
-  if (postForMode(mode)?.id === 'rhythm') return { label: '플레이 화면 열기', run: () => app.openPlay('rhythm') };
+  if (postForMode(mode)?.id === 'dodge') return { label: '게임 바로 시작하기', run: () => app.openPlay('dodge') };
   if (mode.category === 'presentation') return { label: '노트북 연결하고 발표 시작', run: () => app.go({ name: 'laptop' }) };
   if (mode.category === 'game' && mode.bindings.some((b) => b.action.type === 'key')) {
     return { label: '링 게임으로 연습하기', run: () => app.openPlay('game') };

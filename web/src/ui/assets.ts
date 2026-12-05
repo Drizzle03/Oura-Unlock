@@ -56,7 +56,7 @@ import plus from '../assets/figma2/plus.svg';
 import plus18 from '../assets/figma2/plus-18.svg';
 import plus24 from '../assets/figma2/plus-24.svg';
 import radioOn from '../assets/figma2/radio-on.svg';
-import rhythmArt from '../assets/figma2/rhythm-art.svg';
+import dodgeArt from '../assets/dodge-art.svg';
 import ringIcon from '../assets/figma2/ring-icon.svg';
 import ringPng from '../assets/figma2/ring.png';
 import search from '../assets/figma2/search.svg';
@@ -92,7 +92,6 @@ import pcCommunity from '../assets/figma2/pc-community.svg';
 import pcHeart from '../assets/figma2/pc-heart.svg';
 import pcHome from '../assets/figma2/pc-home.svg';
 import pcPlus from '../assets/figma2/pc-plus.svg';
-import pcRhythmHero from '../assets/figma2/pc-rhythm-hero.svg';
 import pcSearch from '../assets/figma2/pc-search.svg';
 import pcThumbActivity from '../assets/figma2/pc-thumb-activity.svg';
 import pcThumbGame from '../assets/figma2/pc-thumb-game.svg';
@@ -137,7 +136,7 @@ export const A = {
   plus18,
   plus24,
   radioOn,
-  rhythmArt,
+  dodgeArt,
   ringIcon,
   ringPng,
   search,
@@ -204,7 +203,7 @@ export const PC = {
   heart: pcHeart,
   chevronLeft: pcChevronLeft,
   close: pcClose,
-  rhythmHero: pcRhythmHero,
+  dodgeHero: dodgeArt,
 } as const;
 
 /** 40px thumbnail icons in the PC template cards (accent / brand tints differ from mobile). */
