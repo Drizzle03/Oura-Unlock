@@ -46,7 +46,8 @@ type LabMessage =
       config: Partial<Omit<GestureConfig, 'tilt' | 'swipe'>> & { tilt?: Partial<GestureConfig['tilt']>; swipe?: Partial<GestureConfig['swipe']> };
     }
   | { type: 'gestures.calibrate'; step: CalibrationStep }
-  | { type: 'gestures.recordSwipe'; dir: 'left' | 'right' };
+  | { type: 'gestures.recordSwipe'; dir: 'left' | 'right' }
+  | { type: 'gestures.recordFlick' };
 
 /** Per-ring gesture tuning kept by the bridge (Lab-only, outside the shared contract). */
 export interface GestureConfig {
@@ -59,6 +60,12 @@ export interface SwipeProfile {
   axis: { x: number; y: number; z: number };
   turnDeg: number;
   speedDps: number;
+}
+export interface FlickRecordingState {
+  state: 'measuring' | 'done' | 'error';
+  ms?: number;
+  flicks?: number;
+  message?: string;
 }
 export interface SwipeRecordingState {
   dir: 'left' | 'right';
@@ -163,6 +170,7 @@ export function useBridge() {
   };
   const [calibration, setCalibration] = useState<CalibrationState | null>(null);
   const [swipeRecording, setSwipeRecording] = useState<SwipeRecordingState | null>(null);
+  const [flickRecording, setFlickRecording] = useState<FlickRecordingState | null>(null);
   const setHealth = (h: HealthSnapshot) => {
     healthRef.current = h;
     setHealthRaw(h);
@@ -202,6 +210,9 @@ export function useBridge() {
             break;
           case 'gestures.swipeRecording':
             setSwipeRecording({ dir: msg.dir, state: msg.state, ms: msg.ms, message: msg.message });
+            break;
+          case 'gestures.flickRecording':
+            setFlickRecording({ state: msg.state, ms: msg.ms, flicks: msg.flicks, message: msg.message });
             break;
           case 'status':
             setStatus({ kind: msg.kind, state: msg.state, message: msg.message });
@@ -352,6 +363,7 @@ export function useBridge() {
     rollRef,
     calibration,
     swipeRecording,
+    flickRecording,
     send,
   };
 }

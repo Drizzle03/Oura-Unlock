@@ -250,6 +250,65 @@ function SwipeCard({ bridge }: { bridge: Bridge }) {
   );
 }
 
+/** Records how hard the user flicks the ring and shows each flick as it is recognized. */
+function FlickCard({ bridge }: { bridge: Bridge }) {
+  const { gestureConfig: cfg, flickRecording: rec, send, connected, status, onGesture } = bridge;
+  const [left, setLeft] = useState(0);
+  const [seen, setSeen] = useState(0);
+  const measuring = rec?.state === 'measuring';
+  useEffect(() => {
+    if (!measuring) return setLeft(0);
+    const end = Date.now() + (rec?.ms ?? 6000);
+    const tick = () => setLeft(Math.max(0, Math.ceil((end - Date.now()) / 1000)));
+    tick();
+    const id = window.setInterval(tick, 200);
+    return () => clearInterval(id);
+  }, [measuring, rec?.ms]);
+  useEffect(() => onGesture((g) => g.gesture === 'flick' && setSeen((n) => n + 1)), [onGesture]);
+  if (!cfg) return null;
+  const live = status?.state === 'streaming';
+  return (
+    <section className="flex flex-col gap-4 rounded-xl bg-surface p-5" aria-label="튕기기">
+      <h2 className="text-title-sm">튕기기</h2>
+      <p className="-mt-2 text-body-sm text-sub break-keep">다른 손가락으로 링을 톡 세게 튕기세요. 한 번 기록하면 튕기는 세기에 맞춰 인식해요.</p>
+      <div className={cn('flex items-center justify-between gap-3 rounded-lg px-4 py-3 text-body-md', rec?.state === 'done' ? 'bg-brand-subtle' : 'bg-surface-raised')}>
+        <span className="break-keep">6초 동안 링을 3번 튕기기</span>
+        <Btn size="sm" variant={rec?.state === 'done' ? 'secondary' : 'primary'} disabled={!connected || !live || measuring} onClick={() => send({ type: 'gestures.recordFlick' })}>
+          {measuring ? `${left}초…` : rec?.state === 'done' ? '다시' : '기록'}
+        </Btn>
+      </div>
+      {measuring && <p className="text-body-sm text-mint" role="status">지금 링을 튕기세요! ({left}초)</p>}
+      {rec?.state === 'error' && <p className="text-body-sm text-destructive-foreground" role="alert">{rec.message}</p>}
+      {rec?.state === 'done' && !measuring && <p className="text-body-sm text-mint">{rec.flicks}번 잡혔어요. 기준을 맞췄어요.</p>}
+      <div className={cn('flex items-center justify-between rounded-lg px-4 py-3 text-body-md transition-colors', seen ? 'bg-brand-tint' : 'bg-surface-raised')} aria-live="polite">
+        <span className="text-tertiary">인식 확인</span>
+        <span key={seen} className="animate-in fade-in zoom-in-95 duration-200">{seen ? `튕기기 인식됨 · ${seen}번` : '튕겨 보세요'}</span>
+      </div>
+      <label className="flex flex-col gap-1.5">
+        <span className="flex items-center justify-between text-label-md">
+          튕기기 민감도
+          <span className="text-body-sm text-tertiary tabular-nums">{cfg.flickG.toFixed(1)} g</span>
+        </span>
+        <input
+          type="range"
+          min={1}
+          max={5}
+          step={0.1}
+          value={cfg.flickG}
+          disabled={!connected}
+          onChange={(e) => send({ type: 'gestures.config', config: { flickG: Number(e.target.value) } })}
+          className="accent-[var(--color-mint,#94bbb6)]"
+          aria-label="튕기기 민감도"
+        />
+        <span className="flex justify-between text-body-sm text-faint">
+          <span>살짝만 튕겨도</span>
+          <span>세게 튕겨야 인식</span>
+        </span>
+      </label>
+    </section>
+  );
+}
+
 const CAL_STEPS: { step: CalibrationStep; text: string }[] = [
   { step: 'neutral', text: '1. 링 낀 손을 평소처럼 편하게 두고 누르세요' },
   { step: 'right', text: '2. 손목을 오른쪽으로 편하게 끝까지 돌린 채로 누르세요' },
@@ -339,7 +398,6 @@ function GestureCalibrationCard({ bridge }: { bridge: Bridge }) {
           )}
         </span>
       </div>
-      {slider('튕기기 민감도', `${cfg.flickG.toFixed(2)} g`, cfg.flickG, 0.06, 0.6, 0.01, (v) => ({ flickG: v }), ['예민하게', '둔하게'])}
       {slider('흔들기 민감도', `${cfg.shakeG.toFixed(2)} g`, cfg.shakeG, 0.2, 1.5, 0.05, (v) => ({ shakeG: v }), ['쉽게 인식', '세게 흔들어야 인식'])}
     </section>
   );
@@ -400,6 +458,8 @@ export function Lab() {
         <GestureCalibrationCard bridge={bridge} />
 
         <SwipeCard bridge={bridge} />
+
+        <FlickCard bridge={bridge} />
 
         <HealthCard health={health} fallbackSource={status?.kind} />
 
