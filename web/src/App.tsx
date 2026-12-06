@@ -104,7 +104,7 @@ export function App() {
     (category?: Parameters<AppApi['startChat']>[0]) => {
       if (category && category !== 'custom') {
         const label = category === 'presentation' ? CATEGORY_NAME.presentation : tileText(category);
-        if (!chat.start(label, label)) toast('맥 브리지에 연결되면 AI와 대화할 수 있어요');
+        if (!chat.start(label, label)) toast('연결되면 AI와 대화할 수 있어요');
       } else chat.reset();
       remember();
       setMenuOpen(false);
@@ -117,7 +117,7 @@ export function App() {
   const startChatText = useCallback(
     (text: string) => {
       if (!chat.start(text, null)) {
-        toast('맥 브리지에 연결되면 AI와 대화할 수 있어요');
+        toast('연결되면 AI와 대화할 수 있어요');
         return;
       }
       remember();

@@ -49,7 +49,7 @@ export function LaptopConnect() {
         <Laptop className="max-w-[340px]">
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5">
             <Logo scale={0.6} />
-            <p className="text-body-sm text-sub">{connected ? '브리지에 연결됨' : '브리지를 찾는 중…'}</p>
+            <p className="text-body-sm text-sub">{connected ? '연결됨' : '연결 중…'}</p>
             <p className={cn('text-title-lg tabular-nums', connected ? 'text-mint' : 'text-tertiary')}>{host}</p>
           </div>
         </Laptop>
@@ -95,7 +95,7 @@ export function LaptopConnect() {
             )}
           </div>
         </ListGroup>
-        {!connected && <p className="text-center text-body-sm text-tertiary">브리지가 꺼져 있으면 1초마다 다시 연결을 시도해요.</p>}
+        {!connected && <p className="text-center text-body-sm text-tertiary">연결이 끊기면 1초마다 다시 연결해요.</p>}
       </div>
     </>
   );

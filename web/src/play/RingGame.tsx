@@ -470,7 +470,7 @@ function DevPanel({ bridge }: { bridge: Bridge }) {
       {open && (
         <div className="flex w-[228px] flex-col gap-2 rounded-[18px] max-sm:mb-10 border border-white/10 bg-black/55 p-3 backdrop-blur-md animate-in fade-in slide-in-from-bottom-1 duration-150">
           <span className="text-[11px] text-white/50">
-            {!connected ? '브리지 연결 안 됨' : mock ? '가상 링 동작 재생 (mock.play)' : '실제 링 사용 중 · 가상 동작 불가'}
+            {!connected ? '연결 해제됨' : mock ? '가상 링 동작 재생 (mock.play)' : '실제 링 사용 중 · 가상 동작 불가'}
           </span>
           <div className="grid grid-cols-2 gap-1.5">
             {motions.map((m) => (

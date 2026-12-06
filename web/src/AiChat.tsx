@@ -175,7 +175,7 @@ export function useAiChat(bridge: Bridge) {
       stopWaiting();
       const id = workId.current;
       workId.current = null;
-      setMessages((ms) => [...closeWork(ms, id, 'error'), { id: ++seq.current, role: 'error', text: '맥 브리지 연결이 끊겼어요.' }]);
+      setMessages((ms) => [...closeWork(ms, id, 'error'), { id: ++seq.current, role: 'error', text: '연결이 끊겼어요.' }]);
     }
   }, [connected, thinking, stopWaiting]);
 
@@ -448,7 +448,7 @@ export function AiChat({
   const lastAssistant = [...messages].reverse().find((m) => m.role === 'assistant')?.id;
   const lastMsg = messages[messages.length - 1];
   const placeholder = !connected
-    ? '맥 브리지에 연결되면 대화할 수 있어요'
+    ? '연결되면 대화할 수 있어요'
     : chat.lastDraft
       ? '더 바꾸고 싶은 점이 있으면 말해보세요'
       : messages.length <= 2

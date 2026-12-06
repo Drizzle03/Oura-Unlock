@@ -9,7 +9,8 @@ import { CATEGORY_NAME, POSTS, postCategory, postForMode, savedModeId, type Comm
 import { useLikes } from '../likes';
 import { useFollows, useProfile, useSaved } from '../local';
 import { GRANT_STATUS_LABEL, GRANT_STATUS_VARIANT, describeAction, grantStatus } from '../modes';
-import { useApp } from '../nav';
+import type { Bridge } from '../bridge';
+import { useApp, type App } from '../nav';
 import { PermissionList } from '../PermissionList';
 import { A, THUMB_ICON, type Category } from '../ui/assets';
 import { Btn, Glyph, LetterAvatar, ListGroup, SectionHeader, Sheet, Stats, TopBarAction, TopBarSub, formatCount } from '../ui/kit';
@@ -49,6 +50,12 @@ export const share = async (title: string) => {
 
 export type DetailTarget = { kind: 'post' | 'mode'; id: string };
 
+/** Opens the dodge game, putting its template on the ring first if it isn't. */
+export function playDodge(mode: Mode, active: boolean, send: Bridge['send'], openPlay: App['openPlay']) {
+  if (!active) send({ type: 'mode.activate', id: mode.id });
+  openPlay('dodge');
+}
+
 /** Everything the template detail shows, for a community post or a saved mode (mobile 07-1 and PC 04). */
 export function useTemplateDetail(target: DetailTarget) {
   const { bridge } = useApp();
@@ -85,7 +92,7 @@ export function TemplateDetail({ target }: { target: DetailTarget }) {
     return (
       <>
         <TopBarSub title="템플릿 상세" onBack={back} />
-        <p className="px-6 pt-10 text-center text-body-md text-tertiary">{connected ? '이 템플릿을 찾을 수 없어요. 삭제됐을 수 있어요.' : '맥 브리지에 연결되면 볼 수 있어요.'}</p>
+        <p className="px-6 pt-10 text-center text-body-md text-tertiary">{connected ? '이 템플릿을 찾을 수 없어요. 삭제됐을 수 있어요.' : '연결되면 볼 수 있어요.'}</p>
       </>
     );
   }
@@ -99,8 +106,8 @@ export function TemplateDetail({ target }: { target: DetailTarget }) {
           category={category}
           label={post ? CATEGORY_NAME[post.filter] : CATEGORY_NAME[category]}
           art={isDodge ? A.dodgeArt : undefined}
-          tag={isDodge ? '게임 바로 하기' : mode.uiHash && installed ? (mode.uiTitle ?? '화면 열기') : undefined}
-          onTag={isDodge ? () => openPlay('dodge') : () => openScreen(mode)}
+          tag={mode.uiHash && installed ? (mode.uiTitle ?? '화면 열기') : undefined}
+          onTag={() => openScreen(mode)}
         />
 
         <div className="flex flex-col gap-3">
@@ -153,7 +160,7 @@ export function TemplateDetail({ target }: { target: DetailTarget }) {
         )}
         <p className="text-body-md break-keep text-sub">{post?.description ?? mode.description}</p>
 
-        <SectionHeader title="작동 방식" />
+        <SectionHeader title="이렇게 써요" />
         <ListGroup>
           {mode.bindings.map((b) => (
             <div key={b.gesture} className="flex items-center gap-3 py-3 text-body-md" title={describeAction(b.action)}>
@@ -166,7 +173,7 @@ export function TemplateDetail({ target }: { target: DetailTarget }) {
               )}
             </div>
           ))}
-          {mode.bindings.length === 0 && <p className="py-3 text-body-md text-sub">제스처 연결 없이 코드로 동작해요.</p>}
+          {mode.bindings.length === 0 && <p className="py-3 text-body-md text-sub">아래 코드가 알아서 동작해요.</p>}
         </ListGroup>
         {mode.script && <CodeView code={mode.script} note="제스처 연결로 표현할 수 없는 동작을 코드로 실행해요." />}
 
@@ -175,7 +182,7 @@ export function TemplateDetail({ target }: { target: DetailTarget }) {
 
         <p className="flex items-center gap-2 text-body-sm text-sub">
           <Glyph src={A.check16} size={16} />
-          Oura Ring · 가상 링 지원 · Mac 브리지 필요
+          Oura Ring을 끼고 맥에서 바로 쓸 수 있어요
         </p>
         {(installed || hasGrant) && (
           <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
@@ -204,6 +211,18 @@ export function TemplateDetail({ target }: { target: DetailTarget }) {
           <Btn className="min-w-0 flex-1" onClick={() => openImport(post)}>
             내 링에 가져오기
           </Btn>
+        ) : isDodge ? (
+          // The game template: once on the ring, the one button plays it.
+          <>
+            <Btn className="min-w-0 flex-1" onClick={() => playDodge(mode, active, send, openPlay)}>
+              게임 시작하기
+            </Btn>
+            {active && (
+              <Btn variant="secondary" className="shrink-0 px-5" disabled={!connected} onClick={() => send({ type: 'mode.deactivate' })}>
+                적용 해제
+              </Btn>
+            )}
+          </>
         ) : active ? (
           <Btn variant="secondary" className="min-w-0 flex-1" disabled={!connected} onClick={() => send({ type: 'mode.deactivate' })}>
             적용 해제하기
@@ -285,13 +304,13 @@ export function ImportSheet({ post, open, onOpenChange }: { post: CommunityPost 
         </button>
       </div>
       <div role="radiogroup" aria-label="가져오는 방법" className="flex flex-col gap-4">
-        {option('asis', A.apply, '그대로 적용하기', '만든 사람의 설정을 그대로 사용해요')}
-        {option('ai', A.sparkle20, 'AI와 내 상황에 맞게 수정', '제스처와 연결 기기를 내게 맞게 바꿔요')}
+        {option('asis', A.apply, '그대로 쓰기', '지금 모습 그대로 내 링에 적용해요')}
+        {option('ai', A.sparkle20, '내게 맞게 바꿔서 쓰기', 'AI와 대화하며 제스처나 동작을 바꿔요')}
       </div>
       <Btn className="w-full" disabled={!bridge.connected} onClick={run}>
-        {choice === 'ai' ? '가져와서 AI와 수정하기' : '가져와서 적용하기'}
+        {choice === 'ai' ? 'AI와 바꾸러 가기' : '내 링에 적용하기'}
       </Btn>
-      {!bridge.connected && <p className="-mt-2 text-center text-body-sm text-tertiary">맥 브리지에 연결되면 가져올 수 있어요.</p>}
+      {!bridge.connected && <p className="-mt-2 text-center text-body-sm text-tertiary">맥과 연결되면 가져올 수 있어요.</p>}
     </Sheet>
   );
 }

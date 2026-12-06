@@ -86,9 +86,9 @@ export function grantStatus(state: ModeState, mode: Mode, staleGrants: Record<st
 
 export const GRANT_STATUS_LABEL: Record<GrantStatus, string> = {
   none_needed: '권한 필요 없음',
-  granted: '승인됨',
-  needed: '승인 필요',
-  stale: '변경되어 재승인 필요',
+  granted: '허용됨',
+  needed: '처음 한 번 허용',
+  stale: '바뀌어서 다시 허용 필요',
 };
 
 export function formatTime(t: number): string {

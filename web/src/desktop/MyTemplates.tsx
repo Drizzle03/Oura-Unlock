@@ -57,7 +57,7 @@ export function DesktopMyTemplates({ notice }: { notice?: string }) {
             더보기
           </span>
         </div>
-        {!bridge.modeState && <p className="py-5 text-body-md text-tertiary">{bridge.connected ? '불러오는 중…' : '맥 브리지에 연결되면 내 템플릿을 볼 수 있어요.'}</p>}
+        {!bridge.modeState && <p className="py-5 text-body-md text-tertiary">{bridge.connected ? '불러오는 중…' : '연결되면 내 템플릿을 볼 수 있어요.'}</p>}
         {draft && (
           <div role="row" className={cn(COLS, 'border-b border-line-subtle py-4 last:border-b-0')}>
             <button onClick={() => go({ name: 'chat' })} className="col-span-4 grid grid-cols-subgrid items-center text-left">

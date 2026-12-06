@@ -238,7 +238,7 @@ export function PluginScreen({ bridge, mode: given, onClose }: { bridge: Bridge;
               <span className="truncate">
                 {mode.name}
                 {dryRun && ' · 테스트 모드'}
-                {!connected && ' · 맥 브리지 꺼짐'}
+                {!connected && ' · 연결 해제됨'}
               </span>
             </span>
           </div>

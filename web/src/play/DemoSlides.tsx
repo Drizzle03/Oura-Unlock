@@ -440,7 +440,7 @@ function LiveSlide({ bridge, openGame, lastGesture }: SlideProps) {
     return () => cancelAnimationFrame(raf);
   }, []);
   const recent = lastGesture && Date.now() - lastGesture.t < 4000 ? lastGesture : null;
-  const src = !connected ? '브리지 연결 안 됨' : status?.kind === 'ring' ? 'Oura Ring 5 · 실시간' : '가상 링 · 실시간';
+  const src = !connected ? '연결 해제됨' : status?.kind === 'ring' ? 'Oura Ring 5 · 실시간' : '가상 링 · 실시간';
   const map = [
     { g: 'swipe_left' as const, a: '다음' },
     { g: 'swipe_right' as const, a: '이전' },

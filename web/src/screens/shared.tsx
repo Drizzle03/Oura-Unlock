@@ -15,33 +15,17 @@ const MODE_TO_CATEGORY: Record<ModeCategory, Category> = {
 /** Thumbnail category for a saved mode. */
 export const modeCategory = (m: Pick<Mode, 'category'>): Category => MODE_TO_CATEGORY[m.category] ?? 'daily';
 
-const STATE_LABEL: Record<string, string> = {
-  idle: '대기 중',
-  connecting: '연결 중…',
-  connected: '연결됨',
-  streaming: '연결됨',
-  error: '연결 오류',
-};
-
 /** Device Card text from the live bridge / sensor status. */
 export function ringInfo(bridge: Bridge, ownerName: string) {
   const { connected, status, modeState } = bridge;
   const real = status?.kind === 'ring';
   const name = real || !connected ? `${ownerName}의 오우라링` : '가상 링 (개발용)';
   const active = modeState?.modes.find((m) => m.id === modeState.activeModeId);
-  if (!connected) return { name, status: '맥 브리지 꺼짐', live: false, active };
+  if (!connected) return { name, status: '연결 해제됨', live: false, active };
   const state = status?.state ?? 'idle';
   const live = state === 'connected' || state === 'streaming';
-  // Bridge is up; only the ring itself may be missing.
-  const label = !real
-    ? STATE_LABEL[state]
-    : state === 'connecting'
-      ? status?.attempt
-        ? `링 찾는 중… (${status.attempt}/${status.maxAttempts ?? '?'})`
-        : '링 찾는 중…'
-      : state === 'error' || state === 'idle'
-        ? '링 연결 안 됨'
-        : STATE_LABEL[state];
+  // One plain word for the user: connected, connecting, or disconnected (bridge or ring alike).
+  const label = live ? '연결됨' : state === 'connecting' ? '연결 중…' : '연결 해제됨';
   return { name, status: label + (active ? ` · ${active.name} 적용 중` : ''), live, active };
 }
 
@@ -69,12 +53,12 @@ export function BottomBar({ children, className }: { children: ReactNode; classN
 
 /** "링을 ___ 보세요" phrasing for each gesture. */
 export const GESTURE_DO: Record<string, string> = {
-  tilt_left: '왼쪽으로 기울여',
-  tilt_right: '오른쪽으로 기울여',
-  flick: '손가락으로 튕겨',
-  shake: '흔들어',
-  swipe_left: '왼쪽으로 넘겨',
-  swipe_right: '오른쪽으로 넘겨',
+  tilt_left: '손을 왼쪽으로 기울여 보세요',
+  tilt_right: '손을 오른쪽으로 기울여 보세요',
+  flick: '링을 손가락으로 튕겨 보세요',
+  shake: '손을 흔들어 보세요',
+  swipe_left: '손을 왼쪽으로 휙 넘겨 보세요',
+  swipe_right: '손을 오른쪽으로 휙 넘겨 보세요',
 };
 
 /** Korean subject particle (이/가) for the word's last syllable. */

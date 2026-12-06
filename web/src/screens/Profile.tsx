@@ -94,7 +94,7 @@ export function Profile() {
           <MenuRow icon={A.userEdit} label="사용자 정보 수정" onClick={() => setEditing(true)} trailing={<Glyph src={A.chevronRight16} size={16} />} />
           <MenuRow icon={A.bell20} label="알림 설정" onClick={() => go({ name: 'settings' })} trailing={<Glyph src={A.chevronRight16} size={16} />} />
           <MenuRow icon={A.settings20} label="앱 설정" onClick={() => go({ name: 'settings' })} trailing={<Glyph src={A.chevronRight16} size={16} />} />
-          <MenuRow icon={A.logout} label="로그아웃" danger onClick={() => toast('로그인 기능은 아직 없어요 · 모든 데이터는 이 기기와 맥 브리지에만 있어요')} />
+          <MenuRow icon={A.logout} label="로그아웃" danger onClick={() => toast('로그인 기능은 아직 없어요 · 모든 데이터는 이 기기와 맥에만 있어요')} />
         </ListGroup>
       </Body>
       <ProfileEditSheet open={editing} onOpenChange={setEditing} />

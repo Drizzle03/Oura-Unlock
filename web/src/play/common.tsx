@@ -134,7 +134,7 @@ export function FullscreenButton({ fs }: { fs: ReturnType<typeof useFullscreen> 
 export function SuspendChip({ bridge, label }: { bridge: Bridge; label: string }) {
   const { connected, modeState, status } = bridge;
   const suspended = connected && modeState?.actionsSuspended !== false;
-  const text = !connected ? '맥 브리지 꺼짐 · 키보드로 조작' : label;
+  const text = !connected ? '연결 해제됨 · 키보드로 조작' : label;
   return (
     <span className="inline-flex h-8 items-center gap-2 rounded-full bg-white/[0.06] px-3 text-xs font-medium text-white/80 backdrop-blur-md">
       <span className={cn('size-1.5 rounded-full', suspended ? 'bg-teal shadow-[0_0_8px_var(--teal)]' : 'bg-white/30')} aria-hidden />

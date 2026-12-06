@@ -100,7 +100,7 @@ export function ResultSheet({
           링에 적용하기
         </Btn>
       </div>
-      {!connected && <p className="-mt-2 text-center text-body-sm text-tertiary">맥 브리지에 연결되면 적용할 수 있어요.</p>}
+      {!connected && <p className="-mt-2 text-center text-body-sm text-tertiary">연결되면 적용할 수 있어요.</p>}
     </Sheet>
   );
 }

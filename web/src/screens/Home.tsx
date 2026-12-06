@@ -64,7 +64,7 @@ export function Home() {
 
         <section className="flex flex-col gap-7">
           <SectionHeader title="인기 템플릿" onMore={() => go({ name: 'community' })} />
-          {!modeState && <p className="-mt-4 text-body-sm text-tertiary">{connected ? '불러오는 중…' : '맥 브리지에 연결되면 기본 템플릿도 볼 수 있어요.'}</p>}
+          {!modeState && <p className="-mt-4 text-body-sm text-tertiary">{connected ? '불러오는 중…' : '연결되면 기본 템플릿도 볼 수 있어요.'}</p>}
           {/* Remount when templates arrive so scroll-snap starts at the first card. */}
           <div key={builtins.length} className="no-scrollbar -mx-6 -my-1 flex snap-x snap-mandatory scroll-px-6 gap-3 overflow-x-auto px-6 py-1">
             {popular.map((p) => (

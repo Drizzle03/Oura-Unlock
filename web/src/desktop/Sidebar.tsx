@@ -106,7 +106,7 @@ export function Sidebar() {
         <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary text-label-md">{profile.name.slice(0, 1)}</span>
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-label-md">{profile.name}</span>
-          <span className="truncate text-body-sm text-tertiary">{!bridge.connected ? '맥 브리지 꺼짐' : ring.live ? `${bridge.status?.kind === 'ring' ? '오우라링' : '가상 링'} 연결됨` : bridge.status?.state === 'connecting' ? '링 찾는 중…' : '링 연결 안 됨'}</span>
+          <span className="truncate text-body-sm text-tertiary">{ring.status.split(' · ')[0]}</span>
         </span>
       </button>
     </aside>

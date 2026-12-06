@@ -28,7 +28,7 @@ export function Settings() {
       <>
         <TopBarSub title="앱 설정" onBack={back} />
         <Body>
-          <p className="pt-4 text-body-sm text-tertiary">{connected ? '설정을 불러오는 중…' : '맥 브리지에 연결되면 설정을 볼 수 있어요.'}</p>
+          <p className="pt-4 text-body-sm text-tertiary">{connected ? '설정을 불러오는 중…' : '연결되면 설정을 볼 수 있어요.'}</p>
         </Body>
       </>
     );
@@ -57,7 +57,7 @@ export function Settings() {
             <SwitchRow
               id="overlay"
               title="맥 화면 알림 (HUD)"
-              sub={overlayKnown ? '제스처를 인식하면 맥 화면 위에 잠깐 표시해요. 발표·시연 녹화에 좋아요.' : '브리지가 다시 시작되는 중이에요. 잠시 후 바꿀 수 있어요.'}
+              sub={overlayKnown ? '제스처를 인식하면 맥 화면 위에 잠깐 표시해요. 발표·시연 녹화에 좋아요.' : '다시 연결하는 중이에요. 잠시 후 바꿀 수 있어요.'}
               checked={modeState.overlay === true}
               disabled={!connected || !overlayKnown}
               onChange={(value) => send({ type: 'settings.overlay', value })}

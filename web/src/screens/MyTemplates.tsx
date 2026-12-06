@@ -93,7 +93,7 @@ export function MyTemplates({ notice }: { notice?: string }) {
             <span className="min-w-0 truncate">{notice}</span>
           </p>
         )}
-        {!bridge.modeState && <p className="text-body-sm text-tertiary">{bridge.connected ? '불러오는 중…' : '맥 브리지에 연결되면 내 템플릿을 볼 수 있어요.'}</p>}
+        {!bridge.modeState && <p className="text-body-sm text-tertiary">{bridge.connected ? '불러오는 중…' : '연결되면 내 템플릿을 볼 수 있어요.'}</p>}
         <ul className="flex flex-col [&>*+*]:border-t [&>*+*]:border-line-subtle">
           {showDraft && (
             <li className="flex items-center gap-3.5 py-4">

@@ -41,7 +41,7 @@ export function DesktopCreate() {
         <input
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder={connected ? '원하는 기능을 직접 말해 주세요' : '맥 브리지에 연결되면 대화할 수 있어요'}
+          placeholder={connected ? '원하는 기능을 직접 말해 주세요' : '연결되면 대화할 수 있어요'}
           disabled={!connected}
           aria-label="원하는 기능"
           className="h-6 min-w-0 flex-1 bg-transparent text-body-md outline-none placeholder:text-tertiary disabled:opacity-60"

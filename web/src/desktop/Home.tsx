@@ -95,7 +95,7 @@ export function DesktopHome() {
 
       <SectionTitle title="나의 템플릿" action="관리" onAction={() => go({ name: 'templates' })} />
       <div className="flex flex-col rounded-[16px] bg-surface px-5 py-1 [&>*+*]:border-t [&>*+*]:border-line-subtle">
-        {!bridge.modeState && <p className="py-3.5 text-body-md text-tertiary">{bridge.connected ? '불러오는 중…' : '맥 브리지에 연결되면 내 템플릿을 볼 수 있어요.'}</p>}
+        {!bridge.modeState && <p className="py-3.5 text-body-md text-tertiary">{bridge.connected ? '불러오는 중…' : '연결되면 내 템플릿을 볼 수 있어요.'}</p>}
         {showDraft && (
           <Row
             name={chat.lastDraft?.name ?? chat.title ?? '새 기능'}

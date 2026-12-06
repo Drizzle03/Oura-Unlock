@@ -19,7 +19,7 @@ function testGestures(mode: Mode): { gesture: GestureId; label: string }[] {
   const hints = postForMode(mode)?.scriptGestures ?? {};
   for (const [, g] of (mode.script ?? '').matchAll(SCRIPT_GESTURE)) {
     const gesture = g as GestureId;
-    if (!list.some((t) => t.gesture === gesture)) list.push({ gesture, label: hints[gesture] ?? '스크립트 동작' });
+    if (!list.some((t) => t.gesture === gesture)) list.push({ gesture, label: hints[gesture] ?? '코드로 동작' });
   }
   return list;
 }
@@ -27,8 +27,8 @@ function testGestures(mode: Mode): { gesture: GestureId; label: string }[] {
 /** The template's own next step (its screen, a play view, or the presenter flow); null = just go to My Templates. */
 function nextStep(mode: Mode, app: App): { label: string; run: () => void } | null {
   if (mode.uiHash) return { label: mode.uiTitle ?? `${mode.name} 열기`, run: () => app.openScreen(mode) };
-  if (postForMode(mode)?.id === 'dodge') return { label: '게임 바로 시작하기', run: () => app.openPlay('dodge') };
-  if (mode.category === 'presentation') return { label: '노트북 연결하고 발표 시작', run: () => app.go({ name: 'laptop' }) };
+  if (postForMode(mode)?.id === 'dodge') return { label: '게임 시작하기', run: () => app.openPlay('dodge') };
+  if (mode.category === 'presentation') return { label: '발표 시작하기', run: () => app.go({ name: 'laptop' }) };
   if (mode.category === 'game' && mode.bindings.some((b) => b.action.type === 'key')) {
     return { label: '링 게임으로 연습하기', run: () => app.openPlay('game') };
   }
@@ -78,10 +78,10 @@ export function Applied({ modeId }: { modeId: string }) {
           )}
         </span>
         <div className="flex flex-col gap-7" role="status">
-          <h1 className="text-title-lg">{waiting ? (permissionRequest?.modeId === modeId ? '권한을 확인해 주세요' : '링에 적용하는 중…') : '링에 적용됐어요!'}</h1>
+          <h1 className="text-title-lg">{waiting ? (permissionRequest?.modeId === modeId ? '허용이 필요해요' : '링에 적용하는 중…') : '링에 적용됐어요!'}</h1>
           <p className="text-body-md break-keep text-sub">
             {waiting
-              ? '권한 승인 창이 뜨면 확인해 주세요. 승인하면 바로 적용돼요.'
+              ? '허용 창이 뜨면 ‘허용’을 눌러 주세요. 누르는 즉시 적용돼요.'
               : `${mode?.name ?? '기능'}${iGa(mode?.name ?? '기능')} ${ring.name}에서 작동해요.${modeState?.dryRun ? ' (테스트 모드: 맥에는 입력이 가지 않아요)' : ''}`}
           </p>
         </div>
@@ -89,7 +89,7 @@ export function Applied({ modeId }: { modeId: string }) {
         {mode && bindings.length > 0 && (
           <section className="flex w-full flex-col gap-3.5 rounded-xl bg-surface p-5 text-left">
             <div className="flex items-center gap-2">
-              <h2 className="min-w-0 flex-1 text-label-md">지금 바로 테스트해 보세요</h2>
+              <h2 className="min-w-0 flex-1 text-label-md">링으로 직접 해 보세요</h2>
               <span className={cn('flex items-center gap-1.5 text-label-sm', active && bridge.connected ? 'text-mint' : 'text-tertiary')}>
                 {active && bridge.connected ? <Glyph src={A.liveDot} size={8} className="motion-safe:animate-pulse" /> : <span className="size-2 rounded-full bg-faint" />}
                 {active && bridge.connected ? '감지 중' : '대기 중'}
@@ -101,7 +101,7 @@ export function Applied({ modeId }: { modeId: string }) {
                   <Glyph src={A.ringIcon} size={26} className={cn(last && 'motion-safe:animate-pulse')} />
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="truncate text-label-md">{last ? `${GESTURES[last].label} 인식됨` : `링을 ${GESTURE_DO[first.gesture] ?? GESTURES[first.gesture]?.label} 보세요`}</span>
+                  <span className="truncate text-label-md">{last ? `${GESTURES[last].label} 인식됨` : (GESTURE_DO[first.gesture] ?? `${GESTURES[first.gesture]?.label} 해 보세요`)}</span>
                   <span className="truncate text-body-sm text-tertiary">{last ? (bindings.find((b) => b.gesture === last)?.label ?? '연결된 동작 없음') : `${first.label}`}</span>
                 </span>
               </div>
@@ -127,7 +127,7 @@ export function Applied({ modeId }: { modeId: string }) {
           </Btn>
         )}
         <Btn variant={next ? 'secondary' : undefined} className="w-full" onClick={toTemplates}>
-          My Templates에서 보기
+          내 템플릿 보기
         </Btn>
         <Btn
           size="sm"

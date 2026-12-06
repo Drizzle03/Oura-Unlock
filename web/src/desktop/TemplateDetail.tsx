@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils';
 import { CATEGORY_NAME } from '../community';
 import { describeAction } from '../modes';
 import { useApp } from '../nav';
-import { useTemplateDetail, type DetailTarget } from '../screens/TemplateDetail';
+import { playDodge, useTemplateDetail, type DetailTarget } from '../screens/TemplateDetail';
 import { A, PC, THUMB_ICON } from '../ui/assets';
 import { Btn, Glyph, LetterAvatar, formatCount } from '../ui/kit';
 import { BackLink, Page } from './parts';
@@ -20,12 +20,12 @@ export function DesktopTemplateDetail({ target }: { target: DetailTarget }) {
     return (
       <Page className="gap-6">
         <BackLink label={backLabel} onClick={back} />
-        <p className="pt-16 text-center text-body-md text-tertiary">{connected ? '이 템플릿을 찾을 수 없어요. 삭제됐을 수 있어요.' : '맥 브리지에 연결되면 볼 수 있어요.'}</p>
+        <p className="pt-16 text-center text-body-md text-tertiary">{connected ? '이 템플릿을 찾을 수 없어요. 삭제됐을 수 있어요.' : '연결되면 볼 수 있어요.'}</p>
       </Page>
     );
   }
   const { post, mode, installed, active, category, liked, toggleLike, handle, byAuthor, isDodge, tags, saved, follows } = d;
-  const screenTag = isDodge ? '게임 바로 하기' : mode.uiHash && installed ? (mode.uiTitle ?? '화면 열기') : undefined;
+  const screenTag = mode.uiHash && installed ? (mode.uiTitle ?? '화면 열기') : undefined;
   const stats = post
     ? [
         { value: formatCount(post.downloads), label: '가져오기' },
@@ -52,7 +52,7 @@ export function DesktopTemplateDetail({ target }: { target: DetailTarget }) {
             )}
             {screenTag && (
               <button
-                onClick={isDodge ? () => openPlay('dodge') : () => openScreen(mode)}
+                onClick={() => openScreen(mode)}
                 className="absolute right-4 bottom-4 flex items-center gap-1 rounded-[14px] bg-[rgb(9_11_12/0.6)] px-3 py-1.5 text-label-sm text-white backdrop-blur-[6px] transition-transform hover:bg-[rgb(9_11_12/0.75)] active:scale-95"
               >
                 {screenTag}
@@ -72,7 +72,7 @@ export function DesktopTemplateDetail({ target }: { target: DetailTarget }) {
                 )}
               </div>
             ))}
-            {mode.bindings.length === 0 && <p className="py-3.5 text-body-md text-sub">제스처 연결 없이 코드로 동작해요.</p>}
+            {mode.bindings.length === 0 && <p className="py-3.5 text-body-md text-sub">아래 코드가 알아서 동작해요.</p>}
           </div>
         </div>
 
@@ -118,6 +118,15 @@ export function DesktopTemplateDetail({ target }: { target: DetailTarget }) {
           <div className="flex flex-wrap items-center gap-3">
             {!installed && post ? (
               <Btn onClick={() => openImport(post)}>내 링에 가져오기</Btn>
+            ) : isDodge ? (
+              <>
+                <Btn onClick={() => playDodge(mode, active, send, openPlay)}>게임 시작하기</Btn>
+                {active && (
+                  <Btn variant="secondary" disabled={!connected} onClick={() => send({ type: 'mode.deactivate' })}>
+                    적용 해제
+                  </Btn>
+                )}
+              </>
             ) : active ? (
               <Btn variant="secondary" disabled={!connected} onClick={() => send({ type: 'mode.deactivate' })}>
                 적용 해제하기

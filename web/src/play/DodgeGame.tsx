@@ -391,7 +391,7 @@ export function DodgeGame({ bridge, onClose }: { bridge: Bridge; onClose: () => 
         <IconButton label={`감도 ${RANGES[range].label}`} onClick={cycleRange} className="w-auto px-3 text-xs font-medium">
           감도 {RANGES[range].label}
         </IconButton>
-        <IconButton label="지금 자세를 가운데로" onClick={center}>
+        <IconButton label="지금 손 위치를 가운데로 맞추기" onClick={center}>
           <IconTarget2 className={cn('size-[18px]', centering && 'animate-pulse text-teal')} />
         </IconButton>
         <IconButton label={muted ? '소리 켜기' : '소리 끄기'} onClick={toggleMute}>
@@ -408,14 +408,14 @@ export function DodgeGame({ bridge, onClose }: { bridge: Bridge; onClose: () => 
               <>
                 <p className="text-sm font-medium tracking-wide text-teal">OURA RING 게임</p>
                 <h1 className="text-[44px] leading-tight font-bold">{DODGE_NAME}</h1>
-                <p className="text-base text-white/70 break-keep">링 낀 손을 왼쪽·오른쪽으로 기울여서 떨어지는 장애물을 피하세요. 빛 구슬을 모으면 보너스!</p>
+                <p className="text-base text-white/70 break-keep">손을 기울이는 쪽으로 링이 움직여요. 빨간 장애물은 피하고, 빛 구슬은 모으세요.</p>
               </>
             ) : (
               <>
                 <p className="text-sm font-medium tracking-wide text-teal">{result?.newBest ? '새 최고 기록!' : '게임 오버'}</p>
                 <h1 className="text-[64px] leading-none font-bold tabular-nums">{result?.score ?? 0}</h1>
                 <p className="text-base text-white/60 tabular-nums">
-                  {Math.round(result?.time ?? 0)}초 버팀 · 최고 {best}
+                  {Math.round(result?.time ?? 0)}초 버텼어요 · 최고 기록 {best}
                 </p>
               </>
             )}
@@ -425,7 +425,7 @@ export function DodgeGame({ bridge, onClose }: { bridge: Bridge; onClose: () => 
                 <span className="absolute top-1/2 left-1/2 h-5 w-px -translate-y-1/2 bg-white/25" />
                 <span ref={meterRef} className="absolute top-1/2 size-5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-teal shadow-[0_0_14px_var(--teal)] transition-[left] duration-75" />
               </div>
-              <p className="text-xs text-white/45">{ringLive ? '링을 기울여 보세요 · 점이 따라 움직여요' : '링이 없으면 ← → 키나 화면 드래그로도 할 수 있어요'}</p>
+              <p className="text-xs text-white/45">{ringLive ? '손을 기울여 보세요. 점이 따라 움직이면 준비 끝!' : '링이 안 잡히면 ← → 키나 화면을 끌어서도 할 수 있어요'}</p>
             </div>
             <button
               onClick={start}
@@ -434,7 +434,7 @@ export function DodgeGame({ bridge, onClose }: { bridge: Bridge; onClose: () => 
             >
               {phase === 'title' ? '시작하기' : '다시 하기'}
             </button>
-            <p className="text-xs text-white/40">스페이스 · 손가락 튕기기 · 손 넘기기로도 시작</p>
+            <p className="text-xs text-white/40">손을 휙 넘기거나 스페이스를 눌러도 시작돼요</p>
           </div>
         </div>
       )}
