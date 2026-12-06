@@ -1,5 +1,6 @@
 import type { Detector } from './detector.ts';
 import { dot, norm, type Vec } from '../../../shared/tilt.ts';
+import { G } from '../sources/mock.ts';
 import type { GestureEvent, Sample } from '../types.ts';
 
 /**
@@ -42,6 +43,10 @@ const CALM_DPS = 70;
 const CALM_MS = 250;
 /** A swipe often overshoots back the other way after returning: ignore that direction this long. */
 const OPPOSITE_LOCK_MS = 2000;
+/** A sample-to-sample jump this big is a flick (real flicks 2.1-5.3 g, swipes peak ~1.7 g). */
+const JOLT_G = 1.8;
+/** Samples (~150 ms) a swipe waits, and looks back, for a flick's jolt before it counts. */
+const JOLT_WINDOW = 7;
 
 const scale = (a: Vec, k: number): Vec => ({ x: a.x * k, y: a.y * k, z: a.z * k });
 const unit = (a: Vec): Vec => scale(a, 1 / (norm(a) || 1));
@@ -126,30 +131,54 @@ export class SwipeDetector implements Detector {
   private left: SwipeProfile;
   private right: SwipeProfile;
   private last: { dir: 'left' | 'right'; t: number } | undefined;
+  /** A recognised swipe waiting out the jolt check, and samples since the last flick-sized jolt. */
+  private pending: { event: GestureEvent; dir: 'left' | 'right'; t: number; wait: number } | undefined;
+  private prev: Sample | undefined;
+  private sinceJolt = Infinity;
 
   constructor(opts: Partial<SwipeOptions> = {}) {
     this.left = opts.left ?? DEFAULT_LEFT;
     this.right = opts.right ?? { ...this.left, axis: scale(this.left.axis, -1) };
-    const speed = Math.max(MIN_SPEED_DPS, 0.4 * Math.min(this.left.speedDps, this.right.speedDps));
+    // Recorded swipes are often far faster than everyday ones; keep the bar low (real swipes went down to ~230°/s).
+    const speed = Math.min(250, Math.max(MIN_SPEED_DPS, 0.3 * Math.min(this.left.speedDps, this.right.speedDps)));
     this.turns = new TurnFinder(opts.turnDeg ?? 30, speed);
   }
 
   update(s: Sample): GestureEvent | null {
+    // A flick jolts the wrist round as well; a turn with a flick-sized jolt around it is that flick.
+    const p = this.prev;
+    this.prev = s;
+    const jolt = p ? Math.hypot(s.x - p.x, s.y - p.y, s.z - p.z) / G >= JOLT_G : false;
+    this.sinceJolt = jolt ? 0 : this.sinceJolt + 1;
+    if (this.pending) {
+      if (jolt) this.pending = undefined;
+      else if (--this.pending.wait <= 0) {
+        const { event, dir, t } = this.pending;
+        this.pending = undefined;
+        this.last = { dir, t };
+        return event;
+      }
+    }
+
     const turn = this.turns.update(s);
     if (!turn) return null;
     const cl = dot(turn.swing, this.left.axis);
     const cr = dot(turn.swing, this.right.axis);
     const dir = cl >= cr ? 'left' : 'right';
     const match = Math.max(cl, cr);
-    if (match < MIN_COS) return null;
+    if (match < MIN_COS || this.sinceJolt <= JOLT_WINDOW) return null;
     if (this.last && this.last.dir !== dir && turn.t - this.last.t < OPPOSITE_LOCK_MS) return null;
-    this.last = { dir, t: turn.t };
-    return { gesture: `swipe_${dir}`, t: s.t, detail: { deg: Math.round(turn.dev), dps: Math.round(turn.speed), match: Number(match.toFixed(2)) } };
+    const event = { gesture: `swipe_${dir}` as const, t: s.t, detail: { deg: Math.round(turn.dev), dps: Math.round(turn.speed), match: Number(match.toFixed(2)) } };
+    this.pending = { event, dir, t: turn.t, wait: JOLT_WINDOW };
+    return null;
   }
 
   reset(): void {
     this.turns.reset();
     this.last = undefined;
+    this.pending = undefined;
+    this.prev = undefined;
+    this.sinceJolt = Infinity;
   }
 }
 
@@ -191,8 +220,8 @@ export function learnSwipe(samples: Sample[]): SwipeProfile {
   };
 }
 
-/** Turn threshold from what the user showed: about half their typical turn (20–60°). */
+/** Turn threshold from what the user showed: 40% of their typical turn, capped at 35° (a 52° bar missed everyday swipes). */
 export function swipeTurnFor(left: SwipeProfile, right?: SwipeProfile): number {
   const turn = Math.min(left.turnDeg, right?.turnDeg ?? left.turnDeg);
-  return Math.round(Math.min(60, Math.max(20, turn * 0.5)));
+  return Math.round(Math.min(35, Math.max(20, turn * 0.4)));
 }
