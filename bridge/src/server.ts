@@ -241,7 +241,8 @@ wss.on('connection', (ws) => {
             const profile = learnSwipe(rec);
             const left = dir === 'left' ? profile : gestureConfig.swipe.left!;
             const right = dir === 'right' ? profile : undefined;
-            if (right && dot(right.axis, left.axis) > 0.3) throw new Error('왼쪽 넘기기와 같은 방향으로 인식됐어요. 오른쪽으로 넘겨 주세요.');
+            // A real pair turns opposite ways (measured: -0.85); a bad take was +0.29 and swapped left/right.
+            if (right && dot(right.axis, left.axis) > -0.3) throw new Error('왼쪽 넘기기와 반대 방향으로 잡히지 않았어요. 왼쪽부터 다시 기록한 뒤 오른쪽으로 넘겨 주세요.');
             applyGestureConfig({ ...gestureConfig, swipe: { left, ...(right ? { right } : {}), turnDeg: swipeTurnFor(left, right) } });
             reply({ state: 'done' });
           } catch (e) {
