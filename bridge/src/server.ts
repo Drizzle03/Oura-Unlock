@@ -102,7 +102,7 @@ function onGesture(g: GestureEvent): void {
   if (swipeRecording) return;
   if (swipe) {
     if (!acceptSwipe(g.gesture === 'swipe_left' ? 'left' : 'right', g.t)) return;
-  } else if (!tilt && g.t - lastSwipeAt < SWIPE_SHADOW_MS) return;
+  } else if (!tilt && g.gesture !== 'flick' && g.t - lastSwipeAt < SWIPE_SHADOW_MS) return; // a flick right after a swipe is deliberate (swipes never reached the 2 g flick bar on the real ring)
   if (g.gesture === 'flick') lastFlickAt = g.t;
   // On the real ring a page turn the swipe detector misses still fires a tilt the same way
   // (left turn -> tilt_left), so a tilt also turns the page. The tilt itself still goes out

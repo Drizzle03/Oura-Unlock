@@ -10,7 +10,7 @@ import { useLikes } from '../likes';
 import { useFollows, useProfile, useSaved } from '../local';
 import { GRANT_STATUS_LABEL, GRANT_STATUS_VARIANT, describeAction, grantStatus } from '../modes';
 import type { Bridge } from '../bridge';
-import { useApp, type App } from '../nav';
+import { useApp, type App, type Play } from '../nav';
 import { PermissionList } from '../PermissionList';
 import { A, THUMB_ICON, type Category } from '../ui/assets';
 import { Btn, Glyph, LetterAvatar, ListGroup, SectionHeader, Sheet, Stats, TopBarAction, TopBarSub, formatCount } from '../ui/kit';
@@ -50,10 +50,27 @@ export const share = async (title: string) => {
 
 export type DetailTarget = { kind: 'post' | 'mode'; id: string };
 
-/** Opens the dodge game, putting its template on the ring first if it isn't. */
-export function playDodge(mode: Mode, active: boolean, send: Bridge['send'], openPlay: App['openPlay']) {
+/** Templates that come with their own in-app screen: the one button after import opens it. */
+export const TEMPLATE_PLAY: Record<string, { play: Play; label: string }> = {
+  dodge: { play: 'dodge', label: '게임 시작하기' },
+  ppt: { play: 'slides', label: '발표 시작하기' },
+};
+
+/**
+ * The hero's "바로 플레이": puts the template on the ring (importing it first if needed)
+ * and opens its screen in one tap.
+ */
+export function playNow(d: NonNullable<ReturnType<typeof useTemplateDetail>>, app: Pick<App, 'bridge' | 'importPost' | 'openPlay'>) {
+  if (!d.play) return;
+  if (!d.installed && d.post) app.importPost(d.post);
+  else if (!d.active) app.bridge.send({ type: 'mode.activate', id: d.mode.id });
+  app.openPlay(d.play.play);
+}
+
+/** Opens a template's screen, putting the template on the ring first if it isn't. */
+export function playTemplate(mode: Mode, active: boolean, play: Play, send: Bridge['send'], openPlay: App['openPlay']) {
   if (!active) send({ type: 'mode.activate', id: mode.id });
-  openPlay('dodge');
+  openPlay(play);
 }
 
 /** Everything the template detail shows, for a community post or a saved mode (mobile 07-1 and PC 04). */
@@ -79,13 +96,18 @@ export function useTemplateDetail(target: DetailTarget) {
   const handle = post ? post.handle : mode.author.replace(/^@/, '');
   const byAuthor = post ? POSTS.filter((p) => p.handle === post.handle).length : 0;
   // The dodge template comes with its own in-app game (also when opened from My Templates).
-  const isDodge = (post ?? postForMode(mode))?.id === 'dodge';
+  const source = post ?? postForMode(mode);
+  const isDodge = source?.id === 'dodge';
+  const play = source ? TEMPLATE_PLAY[source.id] : undefined;
+  /** A picture of the template's own screen, when it has one. */
+  const art = source ? ({ dodge: A.dodgeArt, ppt: A.pptArt } as Record<string, string>)[source.id] : undefined;
   const tags = post?.tags ?? mode.tags ?? [];
-  return { post, mode, installed, active, category, likeId, liked, toggleLike: () => toggle(likeId), gs, hasGrant, handle, byAuthor, isDodge, tags, saved, follows };
+  return { post, mode, installed, active, category, likeId, liked, toggleLike: () => toggle(likeId), gs, hasGrant, handle, byAuthor, isDodge, play, art, tags, saved, follows };
 }
 
 export function TemplateDetail({ target }: { target: DetailTarget }) {
-  const { bridge, back, openImport, openPlay, openScreen, editWithAi } = useApp();
+  const app = useApp();
+  const { bridge, back, openImport, openPlay, openScreen, editWithAi } = app;
   const { send, connected } = bridge;
   const d = useTemplateDetail(target);
   if (!d) {
@@ -96,7 +118,7 @@ export function TemplateDetail({ target }: { target: DetailTarget }) {
       </>
     );
   }
-  const { post, mode, installed, active, category, liked, toggleLike, gs, hasGrant, handle, byAuthor, isDodge, tags, saved, follows } = d;
+  const { post, mode, installed, active, category, liked, toggleLike, gs, hasGrant, handle, byAuthor, play, art, tags, saved, follows } = d;
 
   return (
     <div className="flex min-h-full flex-col">
@@ -105,9 +127,9 @@ export function TemplateDetail({ target }: { target: DetailTarget }) {
         <Hero
           category={category}
           label={post ? CATEGORY_NAME[post.filter] : CATEGORY_NAME[category]}
-          art={isDodge ? A.dodgeArt : undefined}
-          tag={mode.uiHash && installed ? (mode.uiTitle ?? '화면 열기') : undefined}
-          onTag={() => openScreen(mode)}
+          art={art}
+          tag={play ? '▶ 바로 플레이' : mode.uiHash && installed ? (mode.uiTitle ?? '화면 열기') : undefined}
+          onTag={play ? () => playNow(d, app) : () => openScreen(mode)}
         />
 
         <div className="flex flex-col gap-3">
@@ -211,11 +233,11 @@ export function TemplateDetail({ target }: { target: DetailTarget }) {
           <Btn className="min-w-0 flex-1" onClick={() => openImport(post)}>
             내 링에 가져오기
           </Btn>
-        ) : isDodge ? (
-          // The game template: once on the ring, the one button plays it.
+        ) : play ? (
+          // A template with its own screen: once on the ring, the one button opens it.
           <>
-            <Btn className="min-w-0 flex-1" onClick={() => playDodge(mode, active, send, openPlay)}>
-              게임 시작하기
+            <Btn className="min-w-0 flex-1" onClick={() => playTemplate(mode, active, play.play, send, openPlay)}>
+              {play.label}
             </Btn>
             {active && (
               <Btn variant="secondary" className="shrink-0 px-5" disabled={!connected} onClick={() => send({ type: 'mode.deactivate' })}>

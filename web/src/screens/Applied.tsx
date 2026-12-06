@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { GESTURES, type GestureId, type Mode } from '../../../shared/protocol.ts';
 import { toast } from 'sonner';
 import { postForMode } from '../community';
+import { TEMPLATE_PLAY } from './TemplateDetail';
 import { useProfile, useShared } from '../local';
 import { useApp, type App } from '../nav';
 import { useGestures } from '../play/common';
@@ -27,7 +28,8 @@ function testGestures(mode: Mode): { gesture: GestureId; label: string }[] {
 /** The template's own next step (its screen, a play view, or the presenter flow); null = just go to My Templates. */
 function nextStep(mode: Mode, app: App): { label: string; run: () => void } | null {
   if (mode.uiHash) return { label: mode.uiTitle ?? `${mode.name} 열기`, run: () => app.openScreen(mode) };
-  if (postForMode(mode)?.id === 'dodge') return { label: '게임 시작하기', run: () => app.openPlay('dodge') };
+  const own = TEMPLATE_PLAY[postForMode(mode)?.id ?? ''];
+  if (own) return { label: own.label, run: () => app.openPlay(own.play) };
   if (mode.category === 'presentation') return { label: '발표 시작하기', run: () => app.go({ name: 'laptop' }) };
   if (mode.category === 'game' && mode.bindings.some((b) => b.action.type === 'key')) {
     return { label: '링 게임으로 연습하기', run: () => app.openPlay('game') };

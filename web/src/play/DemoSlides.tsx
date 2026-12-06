@@ -42,6 +42,8 @@ export function DemoSlides({ bridge, onClose, openGame }: { bridge: Bridge; onCl
   const [toast, setToast] = useState<Toast | null>(null);
   const [lastGesture, setLastGesture] = useState<{ id: GestureId; t: number } | null>(null);
   const [chrome, setChrome] = useState(true);
+  /** Screen blanked (flick or B), like PowerPoint's black screen. */
+  const [blank, setBlank] = useState(false);
   const lastNav = useRef(0);
   const indexRef = useRef(0);
   const seq = useRef(0);
@@ -71,10 +73,18 @@ export function DemoSlides({ bridge, onClose, openGame }: { bridge: Bridge; onCl
   useGestures(bridge, (g) => {
     setLastGesture({ id: g, t: Date.now() });
     const now = performance.now();
-    // Swipe left = turn the page forward (like the PPT template); a held tilt works too.
-    const d: -1 | 0 | 1 = g === 'swipe_right' || g === 'tilt_left' ? -1 : g === 'swipe_left' || g === 'tilt_right' ? 1 : 0;
+    // A flick blanks / unblanks the screen.
+    if (g === 'flick') {
+      setBlank((b) => !b);
+      return;
+    }
+    // Swipe left = turn the page forward (like the PPT template). Tilts arrive as swipes too
+    // (the bridge turns each tilt into a swipe the same way), so they aren't read here.
+    const d: -1 | 0 | 1 = g === 'swipe_right' ? -1 : g === 'swipe_left' ? 1 : 0;
+    if (g === 'tilt_left' || g === 'tilt_right') return;
     let note = '';
     if (d !== 0) {
+      if (blank) setBlank(false);
       if (now - lastNav.current < NAV_COOLDOWN) return;
       lastNav.current = now;
       const moved = step(d);
@@ -99,6 +109,7 @@ export function DemoSlides({ bridge, onClose, openGame }: { bridge: Bridge; onCl
       else if (k === 'Home') go(0);
       else if (k === 'End') go(SLIDES.length - 1);
       else if (k === 'f' || k === 'F') fs.toggle();
+      else if (k === 'b' || k === 'B' || k === '.') setBlank((b) => !b);
       else if (k === 'Escape' && !document.fullscreenElement) onClose();
       else return;
       e.preventDefault();
@@ -169,6 +180,11 @@ export function DemoSlides({ bridge, onClose, openGame }: { bridge: Bridge; onCl
         </span>
 
         {toast && <GestureToast key={toast.n} toast={toast} />}
+
+        {/* Blank screen (flick / B): everything hidden until the next flick, swipe or B. */}
+        <div className={cn('absolute inset-0 z-10 flex items-end justify-center bg-black pb-[48px] transition-opacity duration-300', blank ? 'opacity-100' : 'pointer-events-none opacity-0')} aria-hidden={!blank}>
+          <span className="text-[18px] text-white/20">다시 튕기면 화면이 돌아와요</span>
+        </div>
       </div>
 
       {/* Chrome, outside the scaled stage */}
@@ -224,17 +240,17 @@ function useStageSize() {
 function GestureToast({ toast }: { toast: Toast }) {
   const arrow = toast.dir > 0 ? '→' : toast.dir < 0 ? '←' : '';
   return (
-    <div className="pointer-events-none absolute bottom-[110px] left-1/2 flex items-center gap-6 rounded-full border border-teal/40 bg-[#0d1716]/90 py-5 pr-12 pl-6 shadow-[0_0_80px_rgba(148,187,182,0.35)] backdrop-blur-xl gesture-toast" role="status">
-      <span className="grid size-[84px] place-items-center rounded-full bg-primary">
-        <GestureIcon kind={toast.gesture} className="size-[58px] text-white" />
+    <div className="pointer-events-none absolute bottom-[96px] left-1/2 flex items-center gap-4 rounded-full border border-teal/40 bg-[#0d1716]/90 py-3 pr-8 pl-3.5 shadow-[0_0_48px_rgba(148,187,182,0.3)] backdrop-blur-xl gesture-toast" role="status">
+      <span className="grid size-[52px] place-items-center rounded-full bg-primary">
+        <GestureIcon kind={toast.gesture} className="size-[36px] text-white" />
       </span>
       <span className="flex flex-col">
-        <span className="text-[40px] leading-tight font-bold whitespace-nowrap">
+        <span className="text-[26px] leading-tight font-bold whitespace-nowrap">
           {toast.dir < 0 && <span className="mr-3 text-teal">{arrow}</span>}
           {GESTURES[toast.gesture].label}
           {toast.dir > 0 && <span className="ml-3 text-teal">{arrow}</span>}
         </span>
-        <span className="text-[24px] whitespace-nowrap text-white/60">링 제스처 · {toast.note}</span>
+        <span className="text-[17px] whitespace-nowrap text-white/60">링 제스처 · {toast.note}</span>
       </span>
     </div>
   );
@@ -307,7 +323,7 @@ function TitleSlide() {
         <GlowRing size={500} />
       </div>
       <p className="absolute right-[64px] bottom-[96px] hidden items-center gap-3 text-[22px] text-white/45 @5xl:flex">
-        <GestureIcon kind="tilt_right" className="size-[34px] text-teal" /> 링을 오른쪽으로 기울이면 다음 장
+        <GestureIcon kind="swipe_left" className="size-[34px] text-teal" /> 손을 왼쪽으로 넘기면 다음 장
       </p>
     </div>
   );
@@ -344,8 +360,8 @@ function ProblemSlide() {
 
 function IdeaSlide() {
   const rows = [
-    { g: 'tilt_right' as const, what: '기울이기', to: '슬라이드 넘기기 · 볼륨' },
-    { g: 'flick' as const, what: '손가락 튕기기', to: '재생 / 일시정지 · 클릭' },
+    { g: 'swipe_left' as const, what: '손 넘기기', to: '슬라이드 넘기기' },
+    { g: 'flick' as const, what: '손가락 튕기기', to: '화면 가리기 · 재생' },
     { g: 'shake' as const, what: '손 흔들기', to: '무엇이든 · AI로 만들기' },
   ];
   return (

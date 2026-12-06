@@ -57,6 +57,7 @@ import plus18 from '../assets/figma2/plus-18.svg';
 import plus24 from '../assets/figma2/plus-24.svg';
 import radioOn from '../assets/figma2/radio-on.svg';
 import dodgeArt from '../assets/dodge-art.svg';
+import pptArt from '../assets/ppt-art.svg';
 import ringIcon from '../assets/figma2/ring-icon.svg';
 import ringPng from '../assets/figma2/ring.png';
 import search from '../assets/figma2/search.svg';
@@ -137,6 +138,7 @@ export const A = {
   plus24,
   radioOn,
   dodgeArt,
+  pptArt,
   ringIcon,
   ringPng,
   search,

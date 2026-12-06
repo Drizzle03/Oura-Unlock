@@ -5,13 +5,14 @@ import { cn } from '@/lib/utils';
 import { CATEGORY_NAME } from '../community';
 import { describeAction } from '../modes';
 import { useApp } from '../nav';
-import { playDodge, useTemplateDetail, type DetailTarget } from '../screens/TemplateDetail';
+import { playNow, playTemplate, useTemplateDetail, type DetailTarget } from '../screens/TemplateDetail';
 import { A, PC, THUMB_ICON } from '../ui/assets';
 import { Btn, Glyph, LetterAvatar, formatCount } from '../ui/kit';
 import { BackLink, Page } from './parts';
 
 export function DesktopTemplateDetail({ target }: { target: DetailTarget }) {
-  const { bridge, back, openImport, openPlay, openScreen } = useApp();
+  const app = useApp();
+  const { bridge, back, openImport, openPlay, openScreen } = app;
   const { send, connected } = bridge;
   const d = useTemplateDetail(target);
   const backLabel = target.kind === 'post' ? '커뮤니티' : '나의 템플릿';
@@ -24,7 +25,7 @@ export function DesktopTemplateDetail({ target }: { target: DetailTarget }) {
       </Page>
     );
   }
-  const { post, mode, installed, active, category, liked, toggleLike, handle, byAuthor, isDodge, tags, saved, follows } = d;
+  const { post, mode, installed, active, category, liked, toggleLike, handle, byAuthor, play, art, tags, saved, follows } = d;
   const screenTag = mode.uiHash && installed ? (mode.uiTitle ?? '화면 열기') : undefined;
   const stats = post
     ? [
@@ -44,13 +45,23 @@ export function DesktopTemplateDetail({ target }: { target: DetailTarget }) {
       <div className="flex items-start gap-10">
         {/* left */}
         <div className="flex w-[600px] max-w-[55%] shrink-0 flex-col gap-5">
-          <div className="relative aspect-[600/380] overflow-hidden rounded-[20px] bg-[linear-gradient(152deg,#567b73_0%,#0e1111_71.4%)]">
-            {isDodge ? (
-              <img src={PC.dodgeHero} alt="" aria-hidden className="absolute inset-0 size-full object-cover" />
+          <div
+            className={cn('group relative aspect-[600/380] overflow-hidden rounded-[20px] bg-[linear-gradient(152deg,#567b73_0%,#0e1111_71.4%)]', play && 'cursor-pointer')}
+            onClick={play ? () => playNow(d, app) : undefined}
+            role={play ? 'button' : undefined}
+            aria-label={play ? `${mode.name} 바로 플레이 (링에 적용)` : undefined}
+          >
+            {art ? (
+              <img src={art} alt="" aria-hidden className="absolute inset-0 size-full object-cover" />
             ) : (
               <Glyph src={category === 'entertainment' ? A.game72 : THUMB_ICON[category]} size={72} className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2" />
             )}
-            {screenTag && (
+            {play && (
+              <span className="absolute right-4 bottom-4 flex items-center gap-1.5 rounded-[14px] bg-[rgb(9_11_12/0.6)] px-3.5 py-2 text-label-md text-white backdrop-blur-[6px] transition-colors group-hover:bg-primary">
+                ▶ 바로 플레이
+              </span>
+            )}
+            {!play && screenTag && (
               <button
                 onClick={() => openScreen(mode)}
                 className="absolute right-4 bottom-4 flex items-center gap-1 rounded-[14px] bg-[rgb(9_11_12/0.6)] px-3 py-1.5 text-label-sm text-white backdrop-blur-[6px] transition-transform hover:bg-[rgb(9_11_12/0.75)] active:scale-95"
@@ -118,9 +129,9 @@ export function DesktopTemplateDetail({ target }: { target: DetailTarget }) {
           <div className="flex flex-wrap items-center gap-3">
             {!installed && post ? (
               <Btn onClick={() => openImport(post)}>내 링에 가져오기</Btn>
-            ) : isDodge ? (
+            ) : play ? (
               <>
-                <Btn onClick={() => playDodge(mode, active, send, openPlay)}>게임 시작하기</Btn>
+                <Btn onClick={() => playTemplate(mode, active, play.play, send, openPlay)}>{play.label}</Btn>
                 {active && (
                   <Btn variant="secondary" disabled={!connected} onClick={() => send({ type: 'mode.deactivate' })}>
                     적용 해제

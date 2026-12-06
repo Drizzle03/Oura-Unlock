@@ -14,6 +14,7 @@ export const BUILTIN_MODES: Mode[] = [
     bindings: [
       { gesture: 'swipe_left', action: { type: 'key', key: 'right' }, label: '다음 슬라이드' },
       { gesture: 'swipe_right', action: { type: 'key', key: 'left' }, label: '이전 슬라이드' },
+      { gesture: 'flick', action: { type: 'key', key: 'b' }, label: '화면 가리기' },
     ],
   },
   {
