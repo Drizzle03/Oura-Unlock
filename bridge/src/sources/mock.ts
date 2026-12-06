@@ -25,9 +25,9 @@ const MOTIONS: Record<string, { ms: number; f: Motion }> = {
     ms: 1000,
     f: (k) => ({ roll: 0, pitch: 0, jolt: [1.2 * G * Math.sin(2 * Math.PI * 4 * k), 0, 0] }),
   },
-  // Sideways sweep: push (+y for left), then brake. Matches the swipe detector's default direction.
-  swipe_left: { ms: 450, f: (k) => ({ roll: 0, pitch: 0, jolt: [0, 0.9 * G * Math.sin(2 * Math.PI * k), 0] }) },
-  swipe_right: { ms: 450, f: (k) => ({ roll: 0, pitch: 0, jolt: [0, -0.9 * G * Math.sin(2 * Math.PI * k), 0] }) },
+  // Page-turn: a quick ~60° wrist turn and back (left = negative roll, the swipe detector's default).
+  swipe_left: { ms: 650, f: (k) => ({ roll: -60 * Math.sin(Math.PI * k), pitch: 0, jolt: [0, 0, 0] }) },
+  swipe_right: { ms: 650, f: (k) => ({ roll: 60 * Math.sin(Math.PI * k), pitch: 0, jolt: [0, 0, 0] }) },
 };
 
 /** Ramp up, hold, ramp down. */

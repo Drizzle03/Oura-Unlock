@@ -205,7 +205,7 @@ function SwipeCard({ bridge }: { bridge: Bridge }) {
         <span className="text-body-sm text-tertiary">{sw.left ? `기록됨${sw.right ? ' · 좌우 모두' : ''}` : '기록 전 (기본값)'}</span>
       </div>
       <p className="-mt-2 text-body-sm text-sub break-keep">
-        책장을 넘기듯 손을 옆으로 휙 넘기세요. 넘긴 뒤에는 손을 <b className="font-medium text-foreground">천천히</b> 제자리로 돌리면 돼요. 실제 링은 한 번 기록해야 정확해요.
+        책장을 넘기듯 손목을 휙 돌려서 넘기세요. 넘긴 뒤에는 손을 원래 자세로 돌리면 돼요. 실제 링은 한 번 기록해야 정확해요.
       </p>
       <ol className="flex flex-col gap-2 text-body-md">
         {row('left', '1. 6초 동안 왼쪽으로 3번 넘기기', !!sw.left, true)}
@@ -223,22 +223,22 @@ function SwipeCard({ bridge }: { bridge: Bridge }) {
       <label className="flex flex-col gap-1.5">
         <span className="flex items-center justify-between text-label-md">
           넘기기 민감도
-          <span className="text-body-sm text-tertiary tabular-nums">{sw.thresholdG.toFixed(2)} g</span>
+          <span className="text-body-sm text-tertiary tabular-nums">{sw.turnDeg}° 돌리면 인식</span>
         </span>
         <input
           type="range"
-          min={0.12}
-          max={1.2}
-          step={0.02}
-          value={sw.thresholdG}
+          min={15}
+          max={70}
+          step={1}
+          value={sw.turnDeg}
           disabled={!connected}
-          onChange={(e) => send({ type: 'gestures.config', config: { swipe: { thresholdG: Number(e.target.value) } } })}
+          onChange={(e) => send({ type: 'gestures.config', config: { swipe: { turnDeg: Number(e.target.value) } } })}
           className="accent-[var(--color-mint,#94bbb6)]"
           aria-label="넘기기 민감도"
         />
         <span className="flex justify-between text-body-sm text-faint">
-          <span>살짝만 넘겨도</span>
-          <span>크게 넘겨야 인식</span>
+          <span>살짝만 돌려도</span>
+          <span>크게 돌려야 인식</span>
         </span>
       </label>
       {sw.left && (

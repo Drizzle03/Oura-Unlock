@@ -1,169 +1,198 @@
 import type { Detector } from './detector.ts';
 import { dot, norm, type Vec } from '../../../shared/tilt.ts';
-import { G } from '../sources/mock.ts';
 import type { GestureEvent, Sample } from '../types.ts';
 
-/** A learned swipe: the direction (ring frame, unit) the hand first accelerates in, and how hard. */
+/**
+ * A learned swipe (손 넘기기, done like turning a page): the direction gravity swings
+ * in the ring frame when the wrist turns that way, plus how far and how fast the
+ * user turned while recording.
+ */
 export interface SwipeProfile {
   axis: Vec;
-  /** Typical peak linear acceleration of the user's swipe (g). */
-  peakG: number;
+  /** Typical turn away from the resting pose (degrees). */
+  turnDeg: number;
+  /** Typical peak turning speed (degrees per second). */
+  speedDps: number;
 }
 
 export interface SwipeOptions {
   left?: SwipeProfile;
-  /** Defaults to the mirror of `left` (the same sweep the other way). */
+  /** Defaults to the mirror of `left` (the same turn the other way). */
   right?: SwipeProfile;
-  /** Linear acceleration (g) that starts a swipe. Lower = more sensitive. */
-  thresholdG: number;
-}
-
-/** Before anything is recorded: the mock ring's lateral axis (y), left = +y. */
-const DEFAULT_LEFT: SwipeProfile = { axis: { x: 0, y: 1, z: 0 }, peakG: 0.8 };
-/** Below this agreement with a learned direction, a burst is some other motion. */
-const MIN_COS = 0.6;
-/** A swipe's first push lasts at least this long; a flick or tap is shorter. */
-const MIN_LOBE_MS = 60;
-/** After a swipe, its own braking (and the next swipe's start) is ignored this long. */
-const REFRACTORY_MS = 550;
-/** The hand coming back after a swipe looks like a swipe the other way: ignore that direction this long. */
-const OPPOSITE_LOCK_MS = 1200;
-/** A swipe's push peaks quickly; slower build-ups are the wrist turning. */
-const MAX_RISE_MS = 220;
-
-const scale = (a: Vec, k: number): Vec => ({ x: a.x * k, y: a.y * k, z: a.z * k });
-const unit = (a: Vec): Vec => scale(a, 1 / (norm(a) || 1));
-const neg = (a: Vec): Vec => scale(a, -1);
-
-export interface Lobe {
-  t: number;
-  /** Unit direction of the peak linear acceleration. */
-  dir: Vec;
-  /** Peak linear acceleration (g). */
-  mag: number;
-  /** How long the push stayed above half the threshold (ms). */
-  ms: number;
+  /** Turn (degrees) from the resting pose that counts as a swipe. Lower = more sensitive. */
+  turnDeg: number;
 }
 
 /**
- * Finds the first push of a hand movement in the sample stream: linear
- * acceleration (sample minus a slow gravity estimate) rises above `thresholdG`,
- * peaks, and falls back. Reports the peak's direction once the push is over,
- * then ignores the braking that follows for `refractoryMs`.
+ * Real Ring 5 captures (2026-12-06): a page-turn swipe turns the wrist 50–80° at
+ * 230–1400°/s and comes back; gravity swings the same way in the ring frame each
+ * time even though the resting pose drifts by ~25°. A plain tilt is slow (<150°/s).
+ * The ring sends samples in pairs with one arrival time, so time here is counted
+ * in samples at the ring's rate, never from timestamps.
  */
-export class LobeFinder {
-  private g: Vec | null = null;
-  private lin: Vec = { x: 0, y: 0, z: 0 };
-  private ev: { start: number; peak: Vec; mag: number; peakAt: number; lastAbove: number } | null = null;
-  private quietUntil = -Infinity;
-  private thresholdG: number;
-  private refractoryMs: number;
+const HZ = 49;
+/** Before anything is recorded: the mock ring's roll axis, left = gravity toward -y. */
+const DEFAULT_LEFT: SwipeProfile = { axis: { x: 0, y: -1, z: 0 }, turnDeg: 55, speedDps: 400 };
+/** Below this agreement with a learned direction, a turn is some other motion. */
+const MIN_COS = 0.55;
+/** Slower than this is a deliberate tilt, not a swipe. */
+const MIN_SPEED_DPS = 180;
+/** "Still" for the resting pose: slower than this for CALM_MS. */
+const CALM_DPS = 70;
+const CALM_MS = 250;
+/** A swipe often overshoots back the other way after returning: ignore that direction this long. */
+const OPPOSITE_LOCK_MS = 2000;
 
-  constructor(thresholdG: number, refractoryMs = REFRACTORY_MS) {
-    this.thresholdG = thresholdG;
-    this.refractoryMs = refractoryMs;
+const scale = (a: Vec, k: number): Vec => ({ x: a.x * k, y: a.y * k, z: a.z * k });
+const unit = (a: Vec): Vec => scale(a, 1 / (norm(a) || 1));
+const lerpUnit = (a: Vec, b: Vec, k: number): Vec => unit({ x: a.x + k * (b.x - a.x), y: a.y + k * (b.y - a.y), z: a.z + k * (b.z - a.z) });
+const angleDeg = (a: Vec, b: Vec) => (Math.acos(Math.max(-1, Math.min(1, dot(a, b)))) * 180) / Math.PI;
+
+export interface Turn {
+  t: number;
+  /** Unit direction gravity swung (ring frame), from the resting pose. */
+  swing: Vec;
+  /** Degrees from the resting pose when it fired. */
+  dev: number;
+  /** Peak turning speed over the last ~0.3 s (deg/s). */
+  speed: number;
+}
+
+/**
+ * Finds quick wrist turns: gravity leaves the recent resting pose by `turnDeg`
+ * while turning faster than `speedDps`. One report per turn; it re-arms once the
+ * hand is still again (wherever it ends up).
+ */
+export class TurnFinder {
+  private g: Vec | null = null;
+  private prev: Vec | null = null;
+  private base: Vec | null = null;
+  private speeds: number[] = [];
+  private calmFor = 0;
+  private armed = true;
+  private n = 0;
+  turnDeg: number;
+  speedDps: number;
+
+  constructor(turnDeg: number, speedDps = MIN_SPEED_DPS) {
+    this.turnDeg = turnDeg;
+    this.speedDps = speedDps;
   }
 
-  update(s: Sample): Lobe | null {
-    const v = { x: s.x / G, y: s.y / G, z: s.z / G };
-    if (!this.g) {
-      this.g = v;
-      return null;
+  update(s: Sample): Turn | null {
+    const u = unit(s);
+    this.n++;
+    this.g = this.g ? lerpUnit(this.g, u, 0.35) : u;
+    const speed = this.prev ? angleDeg(this.prev, this.g) * HZ : 0;
+    this.prev = this.g;
+    this.speeds.push(speed);
+    if (this.speeds.length > 15) this.speeds.shift();
+    this.calmFor = speed < CALM_DPS ? this.calmFor + 1000 / HZ : 0;
+    if (this.calmFor >= CALM_MS) {
+      this.base = this.base ? lerpUnit(this.base, this.g, 0.2) : this.g;
+      this.armed = true;
     }
-    const raw = { x: v.x - this.g.x, y: v.y - this.g.y, z: v.z - this.g.z };
-    this.lin = { x: this.lin.x + 0.5 * (raw.x - this.lin.x), y: this.lin.y + 0.5 * (raw.y - this.lin.y), z: this.lin.z + 0.5 * (raw.z - this.lin.z) };
-    const m = norm(this.lin);
-    const thr = this.thresholdG;
-    // Gravity follows slowly, faster while calm; nearly frozen during a push so the push isn't absorbed.
-    const a = this.ev ? 0.005 : m < thr * 0.5 ? 0.04 : 0.01;
-    this.g = { x: this.g.x + a * (v.x - this.g.x), y: this.g.y + a * (v.y - this.g.y), z: this.g.z + a * (v.z - this.g.z) };
+    if (!this.base || !this.armed) return null;
+    const dev = angleDeg(this.base, this.g);
+    const peak = Math.max(...this.speeds);
+    if (dev < this.turnDeg || peak < this.speedDps) return null;
+    this.armed = false;
+    const swing = unit({ x: this.g.x - this.base.x, y: this.g.y - this.base.y, z: this.g.z - this.base.z });
+    return { t: (this.n * 1000) / HZ, swing, dev, speed: peak };
+  }
 
-    if (!this.ev) {
-      if (s.t < this.quietUntil) {
-        // Still moving (braking, the hand coming back): keep ignoring until it calms down.
-        if (m >= thr * 0.7) this.quietUntil = Math.max(this.quietUntil, s.t + 200);
-        return null;
-      }
-      if (m >= thr) this.ev = { start: s.t, peak: { ...this.lin }, mag: m, peakAt: s.t, lastAbove: s.t };
-      return null;
-    }
-    const ev = this.ev;
-    const along = dot(this.lin, unit(ev.peak));
-    if (m > ev.mag && along > 0) {
-      ev.peak = { ...this.lin };
-      ev.mag = m;
-      ev.peakAt = s.t;
-    }
-    if (along > thr * 0.5) ev.lastAbove = s.t;
-    const long = s.t - ev.start >= 350;
-    if (along > 0.3 * ev.mag && !long) return null;
-    this.ev = null;
-    this.quietUntil = s.t + this.refractoryMs;
-    // A slow build-up is the wrist turning (gravity drifting), not a push.
-    if (long || ev.peakAt - ev.start > MAX_RISE_MS) return null;
-    return { t: s.t, dir: unit(ev.peak), mag: ev.mag, ms: ev.lastAbove - ev.start };
+  /** The current resting pose and smoothed gravity (for measuring a turn's full size). */
+  get rest(): Vec | null {
+    return this.base;
+  }
+  get gravity(): Vec | null {
+    return this.g;
   }
 
   reset(): void {
-    this.g = null;
-    this.lin = { x: 0, y: 0, z: 0 };
-    this.ev = null;
-    this.quietUntil = -Infinity;
+    this.g = this.prev = this.base = null;
+    this.speeds = [];
+    this.calmFor = 0;
+    this.armed = true;
+    this.n = 0;
   }
 }
 
-/** Swipe left / right (hand sweeps sideways, like turning a page), matched against the learned direction. */
+/** Swipe left / right (a quick page-turning wrist turn), matched against the learned direction. */
 export class SwipeDetector implements Detector {
   readonly id = 'swipe';
   readonly label = '손 넘기기';
-  private lobes: LobeFinder;
+  private turns: TurnFinder;
   private left: SwipeProfile;
   private right: SwipeProfile;
   private last: { dir: 'left' | 'right'; t: number } | undefined;
 
   constructor(opts: Partial<SwipeOptions> = {}) {
     this.left = opts.left ?? DEFAULT_LEFT;
-    this.right = opts.right ?? { ...this.left, axis: neg(this.left.axis) };
-    this.lobes = new LobeFinder(opts.thresholdG ?? 0.35);
+    this.right = opts.right ?? { ...this.left, axis: scale(this.left.axis, -1) };
+    const speed = Math.max(MIN_SPEED_DPS, 0.4 * Math.min(this.left.speedDps, this.right.speedDps));
+    this.turns = new TurnFinder(opts.turnDeg ?? 30, speed);
   }
 
   update(s: Sample): GestureEvent | null {
-    const lobe = this.lobes.update(s);
-    if (!lobe || lobe.ms < MIN_LOBE_MS) return null;
-    const cl = dot(lobe.dir, this.left.axis);
-    const cr = dot(lobe.dir, this.right.axis);
+    const turn = this.turns.update(s);
+    if (!turn) return null;
+    const cl = dot(turn.swing, this.left.axis);
+    const cr = dot(turn.swing, this.right.axis);
     const dir = cl >= cr ? 'left' : 'right';
-    if (Math.max(cl, cr) < MIN_COS) return null;
-    if (this.last && this.last.dir !== dir && s.t - this.last.t < OPPOSITE_LOCK_MS) return null;
-    this.last = { dir, t: s.t };
-    return { gesture: `swipe_${dir}`, t: s.t, detail: { g: Number(lobe.mag.toFixed(2)), match: Number(Math.max(cl, cr).toFixed(2)), ms: lobe.ms } };
+    const match = Math.max(cl, cr);
+    if (match < MIN_COS) return null;
+    if (this.last && this.last.dir !== dir && turn.t - this.last.t < OPPOSITE_LOCK_MS) return null;
+    this.last = { dir, t: turn.t };
+    return { gesture: `swipe_${dir}`, t: s.t, detail: { deg: Math.round(turn.dev), dps: Math.round(turn.speed), match: Number(match.toFixed(2)) } };
   }
 
   reset(): void {
-    this.lobes.reset();
+    this.turns.reset();
     this.last = undefined;
   }
 }
 
 /**
- * Learns a swipe from a few seconds of samples in which the user swiped the
- * same way 2–4 times (returning slowly in between). The strongest push sets the
- * direction; pushes that agree with it are averaged. Throws a Korean message.
+ * Learns a swipe from a few seconds of samples in which the user swiped the same
+ * way 2–4 times. The largest group of turns pointing the same way sets the
+ * direction; their size and speed set the profile. Throws a Korean message.
  */
 export function learnSwipe(samples: Sample[]): SwipeProfile {
-  const finder = new LobeFinder(0.2);
-  const lobes = samples.map((s) => finder.update(s)).filter((l): l is Lobe => !!l && l.ms >= MIN_LOBE_MS);
-  if (lobes.length === 0) throw new Error('넘기는 동작이 잡히지 않았어요. 조금 더 빠르고 크게 넘겨 주세요.');
-  const strongest = lobes.reduce((a, b) => (b.mag > a.mag ? b : a));
-  const same = lobes.filter((l) => dot(l.dir, strongest.dir) > 0.7);
-  if (same.length < 2) throw new Error(`같은 방향 넘기기가 ${same.length}번만 잡혔어요. 넘긴 뒤 손은 천천히 돌아오면서 3번 해 주세요.`);
-  const sum = same.reduce((acc, l) => ({ x: acc.x + l.dir.x * l.mag, y: acc.y + l.dir.y * l.mag, z: acc.z + l.dir.z * l.mag }), { x: 0, y: 0, z: 0 });
-  const mags = same.map((l) => l.mag).sort((a, b) => a - b);
-  return { axis: unit(sum), peakG: Number(mags[Math.floor(mags.length / 2)].toFixed(2)) };
+  const finder = new TurnFinder(20, 150);
+  const found: (Turn & { peakDev: number; base: Vec })[] = [];
+  let follow = 0;
+  for (const s of samples) {
+    const t = finder.update(s);
+    if (t && finder.rest) {
+      found.push({ ...t, peakDev: t.dev, base: finder.rest });
+      follow = Math.round(0.6 * HZ);
+    } else if (follow > 0 && finder.gravity) {
+      // Follow the latest turn for 0.6 s to measure how far it really goes.
+      follow--;
+      const open = found[found.length - 1];
+      open.peakDev = Math.max(open.peakDev, angleDeg(open.base, finder.gravity));
+    }
+  }
+  if (found.length === 0) throw new Error('넘기는 동작이 잡히지 않았어요. 손목을 조금 더 빠르고 크게 돌려서 넘겨 주세요.');
+  // Biggest cluster of same-direction turns.
+  let best: typeof found = [];
+  for (const a of found) {
+    const group = found.filter((b) => dot(a.swing, b.swing) > 0.7);
+    if (group.length > best.length) best = group;
+  }
+  if (best.length < 2) throw new Error(`같은 방향 넘기기가 ${best.length}번만 잡혔어요. 같은 쪽으로 2~3번 넘겨 주세요.`);
+  const sum = best.reduce((acc, l) => ({ x: acc.x + l.swing.x, y: acc.y + l.swing.y, z: acc.z + l.swing.z }), { x: 0, y: 0, z: 0 });
+  const median = (xs: number[]) => xs.sort((a, b) => a - b)[Math.floor(xs.length / 2)];
+  return {
+    axis: unit(sum),
+    turnDeg: Math.round(median(best.map((l) => l.peakDev))),
+    speedDps: Math.round(median(best.map((l) => l.speed))),
+  };
 }
 
-/** Threshold from what the user showed: about half their typical swipe (0.15–0.9 g). */
-export function swipeThresholdFor(left: SwipeProfile, right?: SwipeProfile): number {
-  const peak = Math.min(left.peakG, right?.peakG ?? left.peakG);
-  return Number(Math.min(0.9, Math.max(0.15, peak * 0.45)).toFixed(2));
+/** Turn threshold from what the user showed: about half their typical turn (20–60°). */
+export function swipeTurnFor(left: SwipeProfile, right?: SwipeProfile): number {
+  const turn = Math.min(left.turnDeg, right?.turnDeg ?? left.turnDeg);
+  return Math.round(Math.min(60, Math.max(20, turn * 0.5)));
 }

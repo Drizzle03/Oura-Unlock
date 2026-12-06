@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { AiBuilder } from './ai/builder.ts';
 import { createDetectors } from './gestures/index.ts';
-import { learnSwipe, swipeThresholdFor } from './gestures/swipe.ts';
+import { learnSwipe, swipeTurnFor } from './gestures/swipe.ts';
 import { TiltHoldDetector } from './gestures/tilt.ts';
 import { dot } from '../../shared/tilt.ts';
 import { TiltCalibrator, loadGestureConfig, mergeGestureConfig, saveGestureConfig } from './gestures/config.ts';
@@ -70,13 +70,13 @@ function onSample(s: Sample): void {
   }
 }
 
-// A swipe's sweep and the hand coming back can also look like a flick or a shake; the swipe wins.
-const SWIPE_SHADOW_MS = 800;
+// A page-turn swipe (and the hand coming back) also looks like a tilt, flick or shake; the swipe wins.
+const SWIPE_SHADOW_MS = 1500;
 let lastSwipeAt = -Infinity;
 
 function onGesture(g: GestureEvent): void {
   if (g.gesture === 'swipe_left' || g.gesture === 'swipe_right') lastSwipeAt = g.t;
-  else if ((g.gesture === 'flick' || g.gesture === 'shake') && g.t - lastSwipeAt < SWIPE_SHADOW_MS) return;
+  else if (g.t - lastSwipeAt < SWIPE_SHADOW_MS) return;
   // While the Lab records swipes, the practice swipes must not drive the active mode (e.g. flip slides).
   if (swipeRecording) return;
   console.log('[gesture]', g.gesture, g.detail ?? '');
@@ -234,7 +234,7 @@ wss.on('connection', (ws) => {
             const left = dir === 'left' ? profile : gestureConfig.swipe.left!;
             const right = dir === 'right' ? profile : undefined;
             if (right && dot(right.axis, left.axis) > 0.3) throw new Error('왼쪽 넘기기와 같은 방향으로 인식됐어요. 오른쪽으로 넘겨 주세요.');
-            applyGestureConfig({ ...gestureConfig, swipe: { left, ...(right ? { right } : {}), thresholdG: swipeThresholdFor(left, right) } });
+            applyGestureConfig({ ...gestureConfig, swipe: { left, ...(right ? { right } : {}), turnDeg: swipeTurnFor(left, right) } });
             reply({ state: 'done' });
           } catch (e) {
             reply({ state: 'error', message: (e as Error).message });

@@ -53,11 +53,12 @@ export interface GestureConfig {
   tilt: { sideAxis: 'x' | 'y' | 'z'; upAxis: 'x' | 'y' | 'z'; invert: boolean; fireDeg: number; ref?: TiltRef | null };
   flickG: number;
   shakeG: number;
-  swipe: { left?: SwipeProfile | null; right?: SwipeProfile | null; thresholdG: number };
+  swipe: { left?: SwipeProfile | null; right?: SwipeProfile | null; turnDeg: number };
 }
 export interface SwipeProfile {
   axis: { x: number; y: number; z: number };
-  peakG: number;
+  turnDeg: number;
+  speedDps: number;
 }
 export interface SwipeRecordingState {
   dir: 'left' | 'right';
