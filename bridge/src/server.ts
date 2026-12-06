@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { AiBuilder } from './ai/builder.ts';
 import { createDetectors } from './gestures/index.ts';
+import { learnFlick } from './gestures/flick.ts';
 import { learnSwipe, swipeTurnFor } from './gestures/swipe.ts';
 import { TiltHoldDetector } from './gestures/tilt.ts';
 import { dot } from '../../shared/tilt.ts';
@@ -20,7 +21,7 @@ const KEY_FILE = process.env.OURA_KEY_FILE ?? `${process.env.HOME}/open_oura/our
 let gestureConfig = loadGestureConfig();
 let detectors = createDetectors(gestureConfig);
 const calibrator = new TiltCalibrator();
-/** Samples collected while the Lab records swipes (null = not recording). */
+/** Samples collected while the Lab records swipes or flicks (null = not recording). */
 let swipeRecording: Sample[] | null = null;
 const SWIPE_RECORD_MS = 6000;
 function applyGestureConfig(next: typeof gestureConfig): void {
@@ -71,12 +72,18 @@ function onSample(s: Sample): void {
 }
 
 // A page-turn swipe (and the hand coming back) also looks like a tilt, flick or shake; the swipe wins.
+// A flick jolts the wrist round too, so a "swipe" right after a flick is part of the flick.
 const SWIPE_SHADOW_MS = 1500;
+const FLICK_SHADOW_MS = 800;
 let lastSwipeAt = -Infinity;
+let lastFlickAt = -Infinity;
 
 function onGesture(g: GestureEvent): void {
-  if (g.gesture === 'swipe_left' || g.gesture === 'swipe_right') lastSwipeAt = g.t;
+  const swipe = g.gesture === 'swipe_left' || g.gesture === 'swipe_right';
+  if (swipe && g.t - lastFlickAt < FLICK_SHADOW_MS) return;
+  if (swipe) lastSwipeAt = g.t;
   else if (g.t - lastSwipeAt < SWIPE_SHADOW_MS) return;
+  if (g.gesture === 'flick') lastFlickAt = g.t;
   // While the Lab records swipes, the practice swipes must not drive the active mode (e.g. flip slides).
   if (swipeRecording) return;
   console.log('[gesture]', g.gesture, g.detail ?? '');
@@ -236,6 +243,26 @@ wss.on('connection', (ws) => {
             if (right && dot(right.axis, left.axis) > 0.3) throw new Error('왼쪽 넘기기와 같은 방향으로 인식됐어요. 오른쪽으로 넘겨 주세요.');
             applyGestureConfig({ ...gestureConfig, swipe: { left, ...(right ? { right } : {}), turnDeg: swipeTurnFor(left, right) } });
             reply({ state: 'done' });
+          } catch (e) {
+            reply({ state: 'error', message: (e as Error).message });
+          }
+        }, SWIPE_RECORD_MS);
+        break;
+      }
+      case 'gestures.recordFlick': {
+        // Lab "튕기기 기록": the user flicks the ring ~3 times in SWIPE_RECORD_MS.
+        const reply = (m: object) => ws.readyState === ws.OPEN && ws.send(JSON.stringify({ type: 'gestures.flickRecording', ...m }));
+        if (swipeRecording) return void reply({ state: 'error', message: '이미 기록 중이에요.' });
+        swipeRecording = [];
+        reply({ state: 'measuring', ms: SWIPE_RECORD_MS });
+        setTimeout(() => {
+          const rec = swipeRecording ?? [];
+          swipeRecording = null;
+          try {
+            if (rec.length < 50) throw new Error('링 데이터가 들어오지 않아요. 실제 링 연결을 확인해 주세요.');
+            const { fireG, flicks } = learnFlick(rec);
+            applyGestureConfig({ ...gestureConfig, flickG: fireG });
+            reply({ state: 'done', flicks });
           } catch (e) {
             reply({ state: 'error', message: (e as Error).message });
           }

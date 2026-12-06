@@ -17,9 +17,10 @@ type Motion = (k: number) => { roll: number; pitch: number; jolt: [number, numbe
 const MOTIONS: Record<string, { ms: number; f: Motion }> = {
   tilt_left: { ms: 1200, f: (k) => ({ roll: -50 * envelope(k), pitch: 0, jolt: [0, 0, 0] }) },
   tilt_right: { ms: 1200, f: (k) => ({ roll: 50 * envelope(k), pitch: 0, jolt: [0, 0, 0] }) },
+  // A real flick is one very sharp jolt (2–5 g in one sample) that rings down fast.
   flick: {
-    ms: 250,
-    f: (k) => ({ roll: 0, pitch: 0, jolt: [0, 2.5 * G * Math.sin(Math.PI * k) * Math.exp(-6 * k), 0] }),
+    ms: 200,
+    f: (k) => ({ roll: 0, pitch: 0, jolt: [0, 3 * G * Math.exp(-12 * k) * Math.cos(25 * k), 0] }),
   },
   shake: {
     ms: 1000,

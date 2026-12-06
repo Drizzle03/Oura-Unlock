@@ -3,64 +3,69 @@ import { G } from '../sources/mock.ts';
 import type { GestureEvent, Sample } from '../types.ts';
 
 export interface FlickOptions {
-  /** Sample-to-sample change above this (in g) counts as "not quiet". */
-  quietG: number;
-  /** A burst must peak above this (in g) to be a flick. */
+  /** Sample-to-sample change (g) that counts as a flick. Lower = more sensitive. */
   fireG: number;
-  /** Bursts longer than this are something else (shake, waving). */
-  maxBurstMs: number;
-  /** Quiet required before the burst, so the tail of a shake isn't a flick. */
-  preQuietMs: number;
-  /** Quiet required after the burst before deciding; this is the latency. */
-  postQuietMs: number;
 }
 
 /**
- * PROVISIONAL: tuned only against the mock flick in sources/mock.ts. Retune on
- * real ring recordings before trusting it.
- *
- * A flick is one short, sharp burst of motion with stillness on both sides.
- * It works on the sample-to-sample difference (jerk) rather than a high-pass:
- * a flick changes by ~0.4 g in one sample, a tilt by ~0.1 g, so sharpness
- * separates them far better than amplitude does. We wait for the stillness
- * after it, which costs ~postQuietMs of latency but keeps the start of a shake
- * from being reported as a flick.
+ * Real Ring 5 captures (2026-12-06): flicking the ring with a finger gives a
+ * sample-to-sample jump of 2.4–5.3 g (|a| spikes to 2.5–4.9 g), while tilts and
+ * page-turn swipes stay under ~1.7 g. The hand moves too when flicking, so there
+ * is no stillness around it to rely on: a flick is simply one very sharp jolt.
+ * Time is counted in samples (they arrive in pairs with one timestamp).
  */
+const HZ = 49;
+/** One flick rings for a few hundred ms; ignore that tail. */
+const REFRACTORY_MS = 600;
+export const DEFAULT_FLICK_G = 2;
+
 export class FlickDetector implements Detector {
   readonly id = 'flick';
-  readonly label = '튕기기 (임시)';
+  readonly label = '튕기기';
   private prev: Sample | undefined;
-  private lastLoud = -Infinity;
-  private burst: { start: number; peak: number; quietBefore: number } | undefined;
+  private n = 0;
+  private quietUntil = 0;
   private opts: FlickOptions;
 
   constructor(opts: Partial<FlickOptions> = {}) {
-    this.opts = { quietG: 0.05, fireG: 0.14, maxBurstMs: 300, preQuietMs: 200, postQuietMs: 120, ...opts };
+    this.opts = { fireG: DEFAULT_FLICK_G, ...opts };
   }
 
   update(s: Sample): GestureEvent | null {
-    const p = this.prev ?? s;
+    const p = this.prev;
     this.prev = s;
-    const mag = Math.hypot(s.x - p.x, s.y - p.y, s.z - p.z) / G;
-
-    if (mag > this.opts.quietG) {
-      if (!this.burst) this.burst = { start: s.t, peak: 0, quietBefore: s.t - this.lastLoud };
-      this.burst.peak = Math.max(this.burst.peak, mag);
-      this.lastLoud = s.t;
-      return null;
-    }
-    if (!this.burst || s.t - this.lastLoud < this.opts.postQuietMs) return null;
-
-    const b = this.burst;
-    this.burst = undefined;
-    const ms = this.lastLoud - b.start;
-    if (b.peak < this.opts.fireG || ms > this.opts.maxBurstMs || b.quietBefore < this.opts.preQuietMs) return null;
-    return { gesture: 'flick', t: s.t, detail: { peak: Number(b.peak.toFixed(2)), ms } };
+    this.n++;
+    if (!p) return null;
+    const jump = Math.hypot(s.x - p.x, s.y - p.y, s.z - p.z) / G;
+    if (jump < this.opts.fireG || this.n < this.quietUntil) return null;
+    this.quietUntil = this.n + Math.round((REFRACTORY_MS / 1000) * HZ);
+    return { gesture: 'flick', t: s.t, detail: { g: Number(jump.toFixed(2)) } };
   }
 
   reset(): void {
     this.prev = undefined;
-    this.lastLoud = -Infinity;
-    this.burst = undefined;
+    this.n = 0;
+    this.quietUntil = 0;
   }
+}
+
+/**
+ * Learns the flick strength from a few seconds in which the user flicked the ring
+ * 2–4 times: the peak jump of each burst (bursts > 1.2 g, merged within the
+ * refractory time). Returns the fire threshold, about half the typical flick.
+ */
+export function learnFlick(samples: Sample[]): { fireG: number; flicks: number } {
+  const peaks: number[] = [];
+  let lastBurst = -Infinity;
+  for (let i = 1; i < samples.length; i++) {
+    const a = samples[i], b = samples[i - 1];
+    const jump = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) / G;
+    if (jump < 1.2) continue;
+    if (i - lastBurst > (REFRACTORY_MS / 1000) * HZ) peaks.push(jump);
+    else peaks[peaks.length - 1] = Math.max(peaks[peaks.length - 1], jump);
+    lastBurst = i;
+  }
+  if (peaks.length < 2) throw new Error(peaks.length ? '튕기기가 1번만 잡혔어요. 링을 3번, 조금 더 세게 튕겨 주세요.' : '튕기기가 잡히지 않았어요. 링을 손가락으로 톡 세게 튕겨 주세요.');
+  const median = [...peaks].sort((x, y) => x - y)[Math.floor(peaks.length / 2)];
+  return { fireG: Number(Math.min(4, Math.max(1.8, median * 0.5)).toFixed(2)), flicks: peaks.length };
 }

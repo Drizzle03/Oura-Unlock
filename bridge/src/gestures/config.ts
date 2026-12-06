@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { calibratedRoll, fireDegFor, isTiltRef, norm, solveRight, type TiltRef, type Vec } from '../../../shared/tilt.ts';
 import { DATA_DIR, readJson, writeJsonAtomic } from '../storage.ts';
 import type { Sample } from '../types.ts';
+import { DEFAULT_FLICK_G } from './flick.ts';
 import type { SwipeProfile } from './swipe.ts';
 
 type Axis = 'x' | 'y' | 'z';
@@ -29,7 +30,7 @@ export interface GestureConfig {
 
 export const DEFAULT_GESTURES: GestureConfig = {
   tilt: { sideAxis: 'y', upAxis: 'z', invert: false, fireDeg: 25 },
-  flickG: 0.14,
+  flickG: DEFAULT_FLICK_G,
   // 0.35 g fired constantly on the real ring while still; start stricter.
   shakeG: 0.6,
   swipe: { turnDeg: 30 },
@@ -47,7 +48,9 @@ export function loadGestureConfig(): GestureConfig {
   const swipe = { ...DEFAULT_GESTURES.swipe, ...(c.swipe ?? {}) };
   if (!isProfile(swipe.left)) delete swipe.left;
   if (!isProfile(swipe.right)) delete swipe.right;
-  return { ...DEFAULT_GESTURES, ...c, tilt, swipe };
+  // Before real-ring tuning the flick threshold was ~0.14 g; real flicks are 2–5 g.
+  const flickG = typeof c.flickG === 'number' && c.flickG >= 1 ? c.flickG : DEFAULT_FLICK_G;
+  return { ...DEFAULT_GESTURES, ...c, tilt, swipe, flickG };
 }
 
 export function saveGestureConfig(c: GestureConfig): void {
@@ -78,7 +81,7 @@ export function mergeGestureConfig(base: GestureConfig, patch: unknown): Gesture
   if (base.swipe.right && w.left !== null && w.right !== null) swipe.right = base.swipe.right;
   return {
     tilt,
-    flickG: clamp(num(p.flickG, base.flickG), 0.06, 0.6),
+    flickG: clamp(num(p.flickG, base.flickG), 1, 5),
     shakeG: clamp(num(p.shakeG, base.shakeG), 0.2, 1.5),
     swipe,
   };
