@@ -75,18 +75,48 @@ function onSample(s: Sample): void {
 // A flick jolts the wrist round too, so a swipe/tilt/shake right after a flick is part of the flick.
 const SWIPE_SHADOW_MS = 1500;
 const FLICK_SHADOW_MS = 800;
+/** The hand coming back after a page turn reads as the other direction: ignore that this long. */
+const SWIPE_OPPOSITE_MS = 2000;
 let lastSwipeAt = -Infinity;
+let lastSwipeDir: 'left' | 'right' | null = null;
 let lastFlickAt = -Infinity;
+
+/**
+ * Takes a swipe (detected, or stood in for by a tilt) unless it repeats the last one within the
+ * shadow, or points back the other way within SWIPE_OPPOSITE_MS. Returns whether it counted.
+ */
+function acceptSwipe(dir: 'left' | 'right', t: number): boolean {
+  if (lastSwipeDir === dir && t - lastSwipeAt < SWIPE_SHADOW_MS) return false;
+  if (lastSwipeDir && lastSwipeDir !== dir && t - lastSwipeAt < SWIPE_OPPOSITE_MS) return false;
+  lastSwipeDir = dir;
+  lastSwipeAt = t;
+  return true;
+}
 
 function onGesture(g: GestureEvent): void {
   const swipe = g.gesture === 'swipe_left' || g.gesture === 'swipe_right';
+  const tilt = g.gesture === 'tilt_left' || g.gesture === 'tilt_right';
   // Anything but another flick right after a flick is the flick's own wrist jolt (seen on the real ring as a tilt).
   if (g.gesture !== 'flick' && g.t - lastFlickAt < FLICK_SHADOW_MS) return;
-  if (swipe) lastSwipeAt = g.t;
-  else if (g.t - lastSwipeAt < SWIPE_SHADOW_MS) return;
-  if (g.gesture === 'flick') lastFlickAt = g.t;
   // While the Lab records swipes, the practice swipes must not drive the active mode (e.g. flip slides).
   if (swipeRecording) return;
+  if (swipe) {
+    if (!acceptSwipe(g.gesture === 'swipe_left' ? 'left' : 'right', g.t)) return;
+  } else if (!tilt && g.t - lastSwipeAt < SWIPE_SHADOW_MS) return;
+  if (g.gesture === 'flick') lastFlickAt = g.t;
+  // On the real ring a page turn the swipe detector misses still fires a tilt the same way
+  // (left turn -> tilt_left), so a tilt also turns the page. The tilt itself still goes out
+  // (games steer with it) unless it is the tail of a swipe just taken.
+  if (tilt) {
+    const dir = g.gesture === 'tilt_left' ? 'left' : 'right';
+    const tail = g.t - lastSwipeAt < SWIPE_SHADOW_MS;
+    if (acceptSwipe(dir, g.t)) emit({ gesture: `swipe_${dir}`, t: g.t, detail: { from: 'tilt', ...(g.detail ?? {}) } });
+    else if (tail) return;
+  }
+  emit(g);
+}
+
+function emit(g: GestureEvent): void {
   console.log('[gesture]', g.gesture, g.detail ?? '');
   broadcast({ type: 'gesture', ...g });
   engine.onGesture(g.gesture);

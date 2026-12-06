@@ -302,9 +302,9 @@ export function DodgeGame({ bridge, onClose, onHome }: { bridge: Bridge; onClose
     };
   }, [setPhase]);
 
-  // Any deliberate gesture starts / restarts.
+  // A flick starts / restarts.
   useGestures(bridge, (id) => {
-    if (id === 'flick' || id === 'swipe_left' || id === 'swipe_right') start();
+    if (id === 'flick') start(); // not swipes: a tilt now also counts as a swipe, and tilting is how you steer
   });
 
   const toggleMute = useCallback(() => {
