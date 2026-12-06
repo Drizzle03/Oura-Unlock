@@ -72,7 +72,7 @@ function onSample(s: Sample): void {
 }
 
 // A page-turn swipe (and the hand coming back) also looks like a tilt, flick or shake; the swipe wins.
-// A flick jolts the wrist round too, so a "swipe" right after a flick is part of the flick.
+// A flick jolts the wrist round too, so a swipe/tilt/shake right after a flick is part of the flick.
 const SWIPE_SHADOW_MS = 1500;
 const FLICK_SHADOW_MS = 800;
 let lastSwipeAt = -Infinity;
@@ -80,7 +80,8 @@ let lastFlickAt = -Infinity;
 
 function onGesture(g: GestureEvent): void {
   const swipe = g.gesture === 'swipe_left' || g.gesture === 'swipe_right';
-  if (swipe && g.t - lastFlickAt < FLICK_SHADOW_MS) return;
+  // Anything but another flick right after a flick is the flick's own wrist jolt (seen on the real ring as a tilt).
+  if (g.gesture !== 'flick' && g.t - lastFlickAt < FLICK_SHADOW_MS) return;
   if (swipe) lastSwipeAt = g.t;
   else if (g.t - lastSwipeAt < SWIPE_SHADOW_MS) return;
   if (g.gesture === 'flick') lastFlickAt = g.t;
