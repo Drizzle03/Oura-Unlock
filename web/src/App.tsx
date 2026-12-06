@@ -321,7 +321,16 @@ export function App() {
             </div>
           )}
           {play === 'game' && <RingGame bridge={bridge} onClose={() => setPlay(null)} />}
-          {play === 'dodge' && <DodgeGame bridge={bridge} onClose={() => setPlay(null)} />}
+          {play === 'dodge' && (
+            <DodgeGame
+              bridge={bridge}
+              onClose={() => setPlay(null)}
+              onHome={() => {
+                setPlay(null);
+                selectTab('home');
+              }}
+            />
+          )}
           {play === 'slides' && <DemoSlides bridge={bridge} onClose={() => setPlay(null)} openGame={() => setPlay('game')} />}
           {screen && !play && <PluginScreen key={screen.id} bridge={bridge} mode={screen} onClose={() => setScreen(null)} />}
         </PortalContainer.Provider>

@@ -38,7 +38,7 @@ const RANGES = [{ label: '높음', deg: 10 }, { label: '보통', deg: 15 }, { la
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-export function DodgeGame({ bridge, onClose }: { bridge: Bridge; onClose: () => void }) {
+export function DodgeGame({ bridge, onClose, onHome }: { bridge: Bridge; onClose: () => void; onHome: () => void }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const synthRef = useRef<Synth>(null as unknown as Synth);
@@ -434,7 +434,9 @@ export function DodgeGame({ bridge, onClose }: { bridge: Bridge; onClose: () => 
             >
               {phase === 'title' ? '시작하기' : '다시 하기'}
             </button>
-            <p className="text-xs text-white/40">손을 휙 넘기거나 스페이스를 눌러도 시작돼요</p>
+            <button onClick={onHome} className="h-11 w-full rounded-full text-base font-medium text-white/70 transition-colors hover:bg-white/[0.06] hover:text-white">
+              홈 화면으로 돌아가기
+            </button>
           </div>
         </div>
       )}
