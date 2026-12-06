@@ -15,6 +15,7 @@ parent -> screen:
   { type: 'oura.init', mode: { id, name }, dryRun: boolean }
   { type: 'oura.samples', samples: { t, x, y, z }[] }   // ~every 50 ms, ~50 Hz raw counts
   { type: 'oura.gesture', gesture: GestureId, t }
+  { type: 'oura.tilt', roll: number, steer: number, live: boolean } // ~every 50 ms: calibrated wrist tilt (deg, right +) and steer -1..1; prefer this for smooth steering
   { type: 'oura.action', action: Action, label, result, t } // what the mode did (or would do in dry-run)
   { type: 'oura.health', event: HealthEvent }             // near-real-time health ingredient (~15–45 s behind)
   { type: 'oura.healthSnapshot', snapshot: HealthSnapshot } // sent right after oura.init and on reconnect

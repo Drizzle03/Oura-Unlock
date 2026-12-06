@@ -14,6 +14,7 @@ import { PERMISSIONS, type Mode } from '../../../shared/protocol.ts';
 import { pluginScreenUrl, type Bridge } from '../bridge';
 import { cn } from '@/lib/utils';
 import { CloseButton, FullscreenButton, IconButton, useBodyLock, useFullscreen } from './common';
+import { TiltReader } from './tilt';
 
 const CHROME_HIDE_MS = 2600;
 const READY_FALLBACK_MS = 6000;
@@ -130,6 +131,18 @@ export function PluginScreen({ bridge, mode: given, onClose }: { bridge: Bridge;
 
   // Relay ring data.
   useEffect(() => onSamples((samples) => post({ type: 'oura.samples', samples })), [onSamples, post]);
+  // Calibrated tilt (the Sensor Lab calibration, same as the built-in games), so a screen can steer smoothly.
+  const tiltRef = useRef<TiltReader | null>(null);
+  if (!tiltRef.current) tiltRef.current = new TiltReader(bridge.samples, bridge.gestureConfigRef);
+  useEffect(
+    () =>
+      onSamples(() => {
+        const tilt = tiltRef.current!;
+        tilt.update();
+        post({ type: 'oura.tilt', roll: Math.round(tilt.angle * 10) / 10, steer: Math.round(tilt.steer * 1000) / 1000, live: tilt.live });
+      }),
+    [onSamples, post],
+  );
   useEffect(() => onGesture((g) => post({ type: 'oura.gesture', gesture: g.gesture, t: g.t })), [onGesture, post]);
   useEffect(
     () =>

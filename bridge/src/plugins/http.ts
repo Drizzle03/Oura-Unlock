@@ -173,6 +173,8 @@ f.addEventListener('load', () => {
       samples.push({ t: tt, x: Math.round(Math.sin(tt / 280) * 400), y: Math.round(Math.cos(tt / 410) * 175), z: 1024 });
     }
     post({ type: 'oura.samples', samples });
+    const roll = Math.round(Math.sin(t / 900) * 20 * 10) / 10;
+    post({ type: 'oura.tilt', roll, steer: Math.max(-1, Math.min(1, roll / 15)), live: true });
   }, 50);
   STEPS.forEach((s, i) => setTimeout(() => {
     const t = Date.now();
