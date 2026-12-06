@@ -187,12 +187,18 @@ export function useBridge() {
     const open = () => {
       const sock = new WebSocket(URL);
       ws.current = sock;
-      sock.onopen = () => setConnected(true);
+      // A replaced socket (remount, hot reload) can close after its successor opened; only the
+      // current socket may change the connection state, or the app shows "disconnected" while live.
+      sock.onopen = () => {
+        if (ws.current === sock) setConnected(true);
+      };
       sock.onclose = () => {
+        if (ws.current !== sock) return;
         setConnected(false);
         if (!closed) retry = window.setTimeout(open, 1000);
       };
       sock.onmessage = (ev) => {
+        if (ws.current !== sock) return;
         const msg = JSON.parse(ev.data);
         switch (msg.type) {
           case 'hello':
