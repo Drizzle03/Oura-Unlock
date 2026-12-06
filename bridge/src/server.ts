@@ -79,17 +79,24 @@ const FLICK_SHADOW_MS = 800;
 const SWIPE_OPPOSITE_MS = 2000;
 let lastSwipeAt = -Infinity;
 let lastSwipeDir: 'left' | 'right' | null = null;
+let lastSwipeFrom: 'swipe' | 'tilt' | null = null;
+/** Same detector, same direction: anything further apart than this is a new swipe. */
+const SWIPE_REPEAT_MS = 700;
 let lastFlickAt = -Infinity;
 
 /**
  * Takes a swipe (detected, or stood in for by a tilt) unless it repeats the last one within the
  * shadow, or points back the other way within SWIPE_OPPOSITE_MS. Returns whether it counted.
  */
-function acceptSwipe(dir: 'left' | 'right', t: number): boolean {
-  if (lastSwipeDir === dir && t - lastSwipeAt < SWIPE_SHADOW_MS) return false;
+function acceptSwipe(dir: 'left' | 'right', t: number, from: 'swipe' | 'tilt'): boolean {
+  // One motion reported by both detectors lands within ~0.5 s (seen up to 1.5 s); two reports from
+  // the same detector are separate motions (quick swipes came ~1.4 s apart), so a short gap is enough.
+  const repeat = from === lastSwipeFrom ? SWIPE_REPEAT_MS : SWIPE_SHADOW_MS;
+  if (lastSwipeDir === dir && t - lastSwipeAt < repeat) return false;
   if (lastSwipeDir && lastSwipeDir !== dir && t - lastSwipeAt < SWIPE_OPPOSITE_MS) return false;
   lastSwipeDir = dir;
   lastSwipeAt = t;
+  lastSwipeFrom = from;
   return true;
 }
 
@@ -101,7 +108,7 @@ function onGesture(g: GestureEvent): void {
   // While the Lab records swipes, the practice swipes must not drive the active mode (e.g. flip slides).
   if (swipeRecording) return;
   if (swipe) {
-    if (!acceptSwipe(g.gesture === 'swipe_left' ? 'left' : 'right', g.t)) return;
+    if (!acceptSwipe(g.gesture === 'swipe_left' ? 'left' : 'right', g.t, 'swipe')) return;
   } else if (!tilt && g.gesture !== 'flick' && g.t - lastSwipeAt < SWIPE_SHADOW_MS) return; // a flick right after a swipe is deliberate (swipes never reached the 2 g flick bar on the real ring)
   if (g.gesture === 'flick') lastFlickAt = g.t;
   // On the real ring a page turn the swipe detector misses still fires a tilt the same way
@@ -110,7 +117,7 @@ function onGesture(g: GestureEvent): void {
   if (tilt) {
     const dir = g.gesture === 'tilt_left' ? 'left' : 'right';
     const tail = g.t - lastSwipeAt < SWIPE_SHADOW_MS;
-    if (acceptSwipe(dir, g.t)) emit({ gesture: `swipe_${dir}`, t: g.t, detail: { from: 'tilt', ...(g.detail ?? {}) } });
+    if (acceptSwipe(dir, g.t, 'tilt')) emit({ gesture: `swipe_${dir}`, t: g.t, detail: { from: 'tilt', ...(g.detail ?? {}) } });
     else if (tail) return;
   }
   emit(g);

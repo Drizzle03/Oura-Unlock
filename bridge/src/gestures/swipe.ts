@@ -22,6 +22,12 @@ export interface SwipeOptions {
   right?: SwipeProfile;
   /** Turn (degrees) from the resting pose that counts as a swipe. Lower = more sensitive. */
   turnDeg: number;
+  /**
+   * The tilt calibration's "right" direction (gravity swing for a right roll, ring frame). When set,
+   * it decides left/right instead of the recorded profiles: on the real ring it matched page turns
+   * far better (right 0.94, left -0.87) than recordings, which came out different take to take.
+   */
+  rightAxis?: Vec;
 }
 
 /**
@@ -43,6 +49,8 @@ const CALM_DPS = 70;
 const CALM_MS = 250;
 /** A swipe often overshoots back the other way after returning: ignore that direction this long. */
 const OPPOSITE_LOCK_MS = 2000;
+/** Back within this of the resting pose re-arms for the next swipe, still or not. */
+const REARM_DEG = 15;
 /** A sample-to-sample jump this big is a flick (real flicks 2.1-5.3 g, swipes peak ~1.7 g). */
 const JOLT_G = 1.8;
 /** Samples (~150 ms) a swipe waits, and looks back, for a flick's jolt before it counts. */
@@ -97,6 +105,9 @@ export class TurnFinder {
       this.base = this.base ? lerpUnit(this.base, this.g, 0.2) : this.g;
       this.armed = true;
     }
+    // Quick swipes in a row (~1.4 s apart on the real ring) never let the hand go still:
+    // being back near the resting pose is enough to take the next one.
+    if (!this.armed && this.base && angleDeg(this.base, this.g) < REARM_DEG) this.armed = true;
     if (!this.base || !this.armed) return null;
     const dev = angleDeg(this.base, this.g);
     const peak = Math.max(...this.speeds);
@@ -137,8 +148,14 @@ export class SwipeDetector implements Detector {
   private sinceJolt = Infinity;
 
   constructor(opts: Partial<SwipeOptions> = {}) {
-    this.left = opts.left ?? DEFAULT_LEFT;
-    this.right = opts.right ?? { ...this.left, axis: scale(this.left.axis, -1) };
+    if (opts.rightAxis) {
+      const right = unit(opts.rightAxis);
+      this.right = { axis: right, turnDeg: 60, speedDps: 0 };
+      this.left = { axis: scale(right, -1), turnDeg: 60, speedDps: 0 };
+    } else {
+      this.left = opts.left ?? DEFAULT_LEFT;
+      this.right = opts.right ?? { ...this.left, axis: scale(this.left.axis, -1) };
+    }
     // Recorded swipes are often far faster than everyday ones; keep the bar low (real swipes went down to ~230°/s).
     const speed = Math.min(250, Math.max(MIN_SPEED_DPS, 0.3 * Math.min(this.left.speedDps, this.right.speedDps)));
     this.turns = new TurnFinder(opts.turnDeg ?? 30, speed);
